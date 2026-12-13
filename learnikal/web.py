@@ -5,7 +5,8 @@ import re
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path as ApiPath, Request
+from typing import Annotated
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
@@ -141,14 +142,38 @@ def login(request: Request, payload: dict = Depends(json_body),
     return issue_cookie(token)
 
 
-@router.get("/session")
-def session(request: Request, store: BrowserStore = Depends(get_browser_store)):
+def current_user_id(request: Request, store: BrowserStore = Depends(get_browser_store)) -> int:
     token = token_from(request)
     user_id = store.session_user_id(token) if token else None
     if user_id is None:
         raise HTTPException(401, "Sign in to continue.")
+    return user_id
+
+
+@router.get("/session")
+def session(user_id: int = Depends(current_user_id),
+            store: BrowserStore = Depends(get_browser_store)):
     # No user-supplied username or ID; the cookie selects the account.
     return store.dashboard(user_id)
+
+
+@router.get("/learning")
+def learning(user_id: int = Depends(current_user_id),
+             store: BrowserStore = Depends(get_browser_store)):
+    return store.learning_overview(user_id)
+
+
+@router.post("/topics/{topic_id}")
+def change_subscription(
+    topic_id: Annotated[int, ApiPath(ge=1, le=9223372036854775807)],
+    payload: dict = Depends(json_body),
+    user_id: int = Depends(current_user_id),
+    store: BrowserStore = Depends(get_browser_store),
+):
+    if set(payload) != {"subscribed"} or type(payload["subscribed"]) is not bool:
+        raise HTTPException(400, "Supply a subscription state.")
+    store.set_subscription(user_id, topic_id, payload["subscribed"])
+    return {"ok": True}
 
 
 @router.post("/logout")

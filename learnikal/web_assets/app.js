@@ -2,6 +2,8 @@
 const $ = id => document.getElementById(id);
 const loginPanel = $("login-panel"), registerPanel = $("register-panel"), message = $("auth-message");
 const landing = $("landing"), dashboard = $("dashboard"), stats = $("stats");
+let generation = 0;
+let busy = false;
 
 function modeFromPath() { return location.pathname === "/register" ? "register" : "login"; }
 function showMode(mode) {
@@ -16,8 +18,10 @@ function navigate(path) {
   showMode(modeFromPath());
 }
 function showLanding() {
+  generation++;
   dashboard.hidden = true; landing.hidden = false; stats.hidden = false;
-  $("topic-list").replaceChildren(); $("welcome").textContent = "Welcome"; $("account-name").textContent = "";
+  clearLearning();
+  $("welcome").textContent = "Welcome"; $("account-name").textContent = "";
   if (location.pathname === "/app") navigate("/login");
 }
 async function request(path, data) {
@@ -40,7 +44,7 @@ function showDashboard(data) {
   list.replaceChildren();
   if (!data.subscriptions.length) {
     const p = document.createElement("p"); p.className = "muted";
-    p.textContent = "No learning topics are selected yet. Topic selection is coming next.";
+    p.textContent = "No topics selected. Choose a topic from the catalog to get started.";
     list.append(p);
   }
   for (const topic of data.subscriptions) {
@@ -53,15 +57,103 @@ function showDashboard(data) {
     item.append(title, detail); list.append(item);
   }
 }
+function clearLearning() {
+  for (const id of ["topic-list", "catalog-list", "skill-list", "history-list"]) $(id).replaceChildren();
+  for (const id of ["metric-topics", "metric-answers", "metric-questions", "metric-score"]) $(id).textContent = "—";
+  $("dashboard-message").textContent = "";
+}
+function empty(list, text) {
+  const p = document.createElement("p"); p.className = "muted"; p.textContent = text; list.append(p);
+}
+function formatScore(value) {
+  return value == null ? "—" : Number(value).toFixed(2) + " / 5";
+}
+function infoRow(title, detail) {
+  const item = document.createElement("div"); item.className = "topic";
+  const info = document.createElement("div"); info.className = "topic-info";
+  const strong = document.createElement("strong"); strong.textContent = title;
+  const span = document.createElement("span"); span.textContent = detail;
+  info.append(strong, span); item.append(info); return item;
+}
+function renderLearning(data) {
+  const catalog = $("catalog-list"), skills = $("skill-list"), historyList = $("history-list");
+  catalog.replaceChildren(); skills.replaceChildren(); historyList.replaceChildren();
+  $("metric-topics").textContent = data.topics.filter(t => t.subscribed).length;
+  $("metric-answers").textContent = data.summary.answer_count;
+  $("metric-questions").textContent = data.summary.distinct_questions;
+  $("metric-score").textContent = formatScore(data.summary.average_score);
+  if (!data.topics.length) empty(catalog, "No active topics are available.");
+  for (const topic of data.topics) {
+    const item = infoRow(topic.topic_name, topic.subtopic_count + " subtopics · " + topic.question_count + " questions");
+    const button = document.createElement("button"); button.type = "button";
+    button.className = "secondary topic-action";
+    button.textContent = topic.subscribed ? "Remove" : "Add topic";
+    button.setAttribute("aria-label", (topic.subscribed ? "Remove " : "Add ") + topic.topic_name);
+    button.setAttribute("aria-pressed", String(topic.subscribed));
+    button.disabled = busy;
+    button.addEventListener("click", () => changeTopic(topic, button));
+    item.append(button); catalog.append(item);
+  }
+  for (const [label, key] of [["Independence","average_independence_score"],["Clarity","average_clarity_score"],["Completeness","average_completeness_score"]]) {
+    const row = document.createElement("div"); row.className = "skill-row";
+    const line = document.createElement("div"), name = document.createElement("strong"), value = document.createElement("span");
+    name.textContent = label; value.textContent = formatScore(data.summary[key]); line.append(name,value); row.append(line);
+    if (data.summary[key] != null) {
+      const meter = document.createElement("progress"); meter.max = 5; meter.value = Number(data.summary[key]);
+      meter.setAttribute("aria-label", label); row.append(meter);
+    }
+    skills.append(row);
+  }
+  if (!data.recent.length) empty(historyList, "No rated answers yet. Your learning history will appear here.");
+  for (const answer of data.recent) {
+    const date = new Date(answer.created_at);
+    const item = infoRow(answer.topic_name, [answer.subtopic_name, date.toLocaleDateString(), "Level " + answer.difficulty].filter(Boolean).join(" · "));
+    const score = document.createElement("span"); score.className = "history-score"; score.textContent = answer.score + " / 5";
+    item.append(score); historyList.append(item);
+  }
+}
+async function loadLearning(epoch) {
+  try {
+    const {response, payload} = await request("/web/learning");
+    if (generation !== epoch || dashboard.hidden) return;
+    if (response.status === 401) { showLanding(); return; }
+    if (!response.ok) throw new Error("overview unavailable");
+    renderLearning(payload);
+  } catch (_) {
+    if (generation === epoch && !dashboard.hidden) $("dashboard-message").textContent = "Unable to load learning progress. Refresh the page to retry.";
+  }
+}
+async function changeTopic(topic, button) {
+  if (busy) return;
+  busy = true;
+  const epoch = generation;
+  $("dashboard-message").textContent = "";
+  document.querySelectorAll(".topic-action").forEach(b => b.disabled = true);
+  try {
+    const {response} = await request("/web/topics/" + topic.topic_id, {subscribed: !topic.subscribed});
+    if (generation !== epoch) return;
+    if (response.status === 401) { showLanding(); return; }
+    if (!response.ok) throw new Error("update failed");
+    busy = false;
+    await refreshSession();
+  } catch (_) {
+    if (generation === epoch && !dashboard.hidden) $("dashboard-message").textContent = "Could not update the topic. Please try again.";
+  } finally {
+    busy = false;
+    document.querySelectorAll(".topic-action").forEach(b => b.disabled = false);
+  }
+}
 async function refreshSession() {
+  const epoch = ++generation;
   try {
     const {response, payload} = await request("/web/session");
+    if (generation !== epoch) return false;
     if (response.ok && payload.user && Array.isArray(payload.subscriptions)) {
-      showDashboard(payload); return true;
+      clearLearning(); showDashboard(payload); await loadLearning(epoch); return true;
     }
     showLanding();
     if (response.status !== 401) message.textContent = "Account service is temporarily unavailable.";
-  } catch (_) { showLanding(); message.textContent = "Unable to connect. Please try again."; }
+  } catch (_) { if (generation === epoch) { showLanding(); message.textContent = "Unable to connect. Please try again."; } }
   return false;
 }
 async function submit(form, endpoint, data) {
@@ -95,6 +187,7 @@ document.querySelectorAll(".tabs a,.switch").forEach(link => link.addEventListen
 }));
 $("logout").addEventListener("click", async () => {
   const button = $("logout"); button.disabled = true;
+  generation++;
   try {
     const {response} = await request("/web/logout", {});
     if (!response.ok) throw new Error("logout failed");
