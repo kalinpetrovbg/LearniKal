@@ -11,7 +11,38 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  test:
+    name: Test browser and machine API
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: test_user
+          POSTGRES_PASSWORD: test_only
+          POSTGRES_DB: learnikal_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U test_user -d learnikal_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      LEARNIKAL_TEST_DATABASE_URL: postgresql://test_user:test_only@127.0.0.1:5432/learnikal_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m unittest discover -s tests -p test_web.py
+      - run: python -m unittest discover -s tests -p test_web_postgres.py
+      - run: python -m unittest discover -s tests -p test_api.py
+      - run: python -m compileall -q learnikal
+      - run: node --check learnikal/web_assets/app.js
   deploy:
+    needs: test
     name: Deploy to EC2
     runs-on: ubuntu-latest
 
@@ -37,6 +68,7 @@ jobs:
             sudo -u postgres .venv/bin/python deploy/migrate-answers.py
             sudo -u postgres .venv/bin/python deploy/migrate-questions.py
             sudo -u postgres .venv/bin/python deploy/migrate-user-topic-subscriptions.py
+            sudo -u postgres .venv/bin/python deploy/migrate-web-auth.py
             sudo -u postgres .venv/bin/python deploy/import-python-questions.py --apply
             sudo -u postgres .venv/bin/python deploy/import-topic-questions.py --apply
             sudo systemctl restart learnikal
@@ -53,4 +85,7 @@ jobs:
               sudo journalctl -u learnikal -n 80 --no-pager
               exit 1
             fi
+            curl -fsS http://127.0.0.1:8000/ >/dev/null
+            curl -fsS http://127.0.0.1:8000/portal-assets/app.js >/dev/null
+            test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/web/session)" = 401
             sudo -u postgres .venv/bin/python deploy/drop-obsolete-learning-tables.py

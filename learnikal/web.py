@@ -1,0 +1,189 @@
+"""Same-origin browser portal. The existing machine API remains key-only."""
+import json
+import os
+import re
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import ValidationError
+
+from .models import UserInput
+from .postgres import UserConflictError
+from .web_auth import BrowserStore, SESSION_SECONDS
+
+ASSETS = Path(__file__).with_name("web_assets")
+router = APIRouter(prefix="/web", include_in_schema=False)
+TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
+
+
+def get_browser_store() -> BrowserStore:
+    from .api import get_store
+    return BrowserStore(get_store())
+
+
+def web_origin() -> str:
+    return os.getenv("LEARNIKAL_WEB_ORIGIN", "https://learnikal.com").rstrip("/")
+
+
+def cookie_settings() -> tuple[str, bool]:
+    origin = urlsplit(web_origin())
+    local = origin.scheme == "http" and origin.hostname in {"localhost", "127.0.0.1"}
+    if origin.scheme != "https" and not local:
+        raise HTTPException(503, "Browser origin misconfigured")
+    return ("learnikal_session_dev", False) if local else ("__Host-learnikal_session", True)
+
+
+def token_from(request: Request) -> str | None:
+    name, _ = cookie_settings()
+    value = request.cookies.get(name, "")
+    return value if TOKEN.fullmatch(value) else None
+
+
+def require_origin(request: Request) -> None:
+    if request.headers.get("origin") != web_origin():
+        raise HTTPException(403, "Invalid request origin")
+    if request.headers.get("sec-fetch-site") not in (None, "same-origin"):
+        raise HTTPException(403, "Invalid request origin")
+
+
+async def json_body(request: Request) -> dict:
+    require_origin(request)
+    if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
+        raise HTTPException(415, "JSON required")
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > 8192:
+            raise HTTPException(413, "Request too large")
+        body.extend(chunk)
+    try:
+        payload = json.loads(body)
+    except (ValueError, UnicodeError, RecursionError):
+        raise HTTPException(400, "Invalid request") from None
+    if not isinstance(payload, dict):
+        raise HTTPException(400, "Invalid request")
+    return payload
+
+
+def ip_address(request: Request) -> str:
+    # Uvicorn trusts forwarded headers only from its loopback reverse proxy.
+    # Do not consume a client-controlled X-Forwarded-For header here.
+    return request.client.host if request.client else "unknown"
+
+
+def issue_cookie(token: str, status_code: int = 200) -> JSONResponse:
+    name, secure = cookie_settings()
+    response = JSONResponse({"ok": True}, status_code=status_code)
+    response.set_cookie(name, token, max_age=SESSION_SECONDS, path="/",
+                        secure=secure, httponly=True, samesite="strict")
+    return response
+
+
+def limit(store: BrowserStore, action: str, request: Request, identifier: str = "") -> None:
+    if not store.limit(action, ip_address(request), identifier):
+        raise HTTPException(429, "Too many attempts. Please try again later.", headers={"Retry-After": "600"})
+
+
+def text_field(payload: dict, key: str, maximum: int) -> str:
+    value = payload.get(key)
+    if not isinstance(value, str) or not 1 <= len(value) <= maximum or "\x00" in value:
+        raise HTTPException(400, "Check the supplied fields.")
+    try:
+        value.encode("utf-8")
+    except UnicodeError:
+        raise HTTPException(400, "Check the supplied fields.") from None
+    return value
+
+
+@router.post("/register")
+def register(request: Request, payload: dict = Depends(json_body),
+             store: BrowserStore = Depends(get_browser_store)):
+    if set(payload) != {"username", "first_name", "last_name", "email", "password"}:
+        raise HTTPException(400, "Check the supplied fields.")
+    password = text_field(payload, "password", 200)
+    if len(password) < 12 or password != password.strip():
+        raise HTTPException(400, "Use at least 12 characters without leading or trailing spaces.")
+    email = text_field(payload, "email", 320).strip()
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        raise HTTPException(400, "Enter a valid email address.")
+    try:
+        user = UserInput(
+            username=text_field(payload, "username", 40).strip(),
+            first_name=text_field(payload, "first_name", 100),
+            last_name=text_field(payload, "last_name", 100),
+            email=email, password=password,
+        )
+    except ValidationError:
+        raise HTTPException(400, "Check the supplied fields.") from None
+    limit(store, "register", request)
+    try:
+        token = store.register(user, token_from(request))
+    except UserConflictError:
+        raise HTTPException(409, "Registration is unavailable with these details.") from None
+    return issue_cookie(token, 201)
+
+
+@router.post("/login")
+def login(request: Request, payload: dict = Depends(json_body),
+          store: BrowserStore = Depends(get_browser_store)):
+    if set(payload) != {"identifier", "password"}:
+        raise HTTPException(400, "Check the supplied fields.")
+    identifier = text_field(payload, "identifier", 320).strip().lower()
+    password = text_field(payload, "password", 200)
+    if not identifier:
+        raise HTTPException(400, "Enter your username or email.")
+    limit(store, "login", request, identifier)
+    token = store.login(identifier, password, token_from(request))
+    if token is None:
+        raise HTTPException(401, "Invalid username/email or password.")
+    return issue_cookie(token)
+
+
+@router.get("/session")
+def session(request: Request, store: BrowserStore = Depends(get_browser_store)):
+    token = token_from(request)
+    user_id = store.session_user_id(token) if token else None
+    if user_id is None:
+        raise HTTPException(401, "Sign in to continue.")
+    # No user-supplied username or ID; the cookie selects the account.
+    return store.dashboard(user_id)
+
+
+@router.post("/logout")
+def logout(request: Request, _payload: dict = Depends(json_body),
+           store: BrowserStore = Depends(get_browser_store)):
+    token = token_from(request)
+    if token:
+        store.logout(token)
+    name, secure = cookie_settings()
+    response = JSONResponse({"ok": True})
+    response.delete_cookie(name, path="/", secure=secure, httponly=True, samesite="strict")
+    return response
+
+
+def install_browser(app: FastAPI) -> None:
+    app.include_router(router)
+    app.mount("/portal-assets", StaticFiles(directory=ASSETS), name="portal-assets")
+
+    @app.middleware("http")
+    async def browser_headers(request: Request, call_next):
+        response = await call_next(request)
+        if request.url.path.startswith("/web/"):
+            response.headers["Cache-Control"] = "no-store"
+            response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
+
+    @app.get("/", include_in_schema=False)
+    @app.get("/login", include_in_schema=False)
+    @app.get("/register", include_in_schema=False)
+    @app.get("/app", include_in_schema=False)
+    def portal():
+        return FileResponse(ASSETS / "index.html", headers={
+            "Cache-Control": "no-store",
+            "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": "DENY",
+            "Referrer-Policy": "no-referrer",
+        })

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="LearniKal — personalized learning, adaptive questions and measurable progress.">
+  <meta name="theme-color" content="#f5f7fc">
+  <title>LearniKal — Learn smarter. Grow faster.</title>
+  <link rel="icon" href="/portal-assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/portal-assets/style.css">
+  <script defer src="/portal-assets/app.js"></script>
+</head>
+<body>
+  <header class="wrap header">
+    <a class="brand" href="/" aria-label="LearniKal home"><img src="/portal-assets/logo.svg" alt="" width="42" height="42"><span>Learni<span>Kal</span></span></a>
+    <nav><a href="/docs">API docs</a><a href="#features">Features</a></nav>
+  </header>
+  <main class="wrap">
+    <section class="hero" id="landing">
+      <div class="intro">
+        <p class="eyebrow"><span class="dot"></span> YOUR PERSONAL LEARNING JOURNEY</p>
+        <h1>Learn smarter.<br><span>Grow faster.</span></h1>
+        <p class="lead">Build real skills with a learning platform that adapts to your knowledge and progress.</p>
+        <div class="feature-list" id="features">
+          <div><span class="feature-icon">↗</span><div><strong>Adaptive learning</strong><small>Questions matched to your current skill level.</small></div></div>
+          <div><span class="feature-icon">▥</span><div><strong>Track your progress</strong><small>Understand your strengths and areas to improve.</small></div></div>
+          <div><span class="feature-icon">▤</span><div><strong>Personalized topics</strong><small>Focus on the knowledge that matters to you.</small></div></div>
+          <div><span class="feature-icon">◎</span><div><strong>Skill assessment</strong><small>Measure clarity, independence and completeness.</small></div></div>
+        </div>
+      </div>
+      <section class="auth card" aria-label="Account access">
+        <div class="tabs" aria-label="Account mode">
+          <a id="login-tab" href="/login">Log in</a><a id="register-tab" href="/register">Register</a>
+        </div>
+        <div id="login-panel">
+          <h2>Welcome back</h2><p class="muted">Continue your learning journey.</p>
+          <form id="login-form" method="post" action="/web/login">
+            <label for="identifier">Email or username</label><input id="identifier" name="identifier" autocomplete="username" maxlength="320" required placeholder="you@example.com">
+            <label for="login-password">Password</label><input id="login-password" name="password" type="password" autocomplete="current-password" maxlength="200" required placeholder="Enter your password">
+            <button type="submit" class="primary">Sign in <span aria-hidden="true">→</span></button>
+          </form>
+          <p class="small">New to LearniKal? <a href="/register" class="switch">Create an account</a>.</p>
+        </div>
+        <div id="register-panel" hidden>
+          <h2>Create your account</h2><p class="muted">Start learning at your own pace.</p>
+          <form id="register-form" method="post" action="/web/register">
+            <div class="two"><div><label for="first-name">First name</label><input id="first-name" name="first_name" autocomplete="given-name" maxlength="100" required></div><div><label for="last-name">Last name</label><input id="last-name" name="last_name" autocomplete="family-name" maxlength="100" required></div></div>
+            <label for="username">Username</label><input id="username" name="username" autocomplete="username" pattern="[A-Za-z][A-Za-z0-9_\-]{2,39}" maxlength="40" required placeholder="Choose a username">
+            <label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="email" maxlength="320" required placeholder="you@example.com">
+            <label for="register-password">Password</label><input id="register-password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="200" required placeholder="At least 12 characters">
+            <label for="confirm-password">Confirm password</label><input id="confirm-password" type="password" autocomplete="new-password" minlength="12" maxlength="200" required>
+            <button type="submit" class="primary">Create account <span aria-hidden="true">→</span></button>
+          </form>
+          <p class="small">Email verification and password recovery are not available in this beta. Keep your password safe.</p>
+          <p class="small">Already registered? <a href="/login" class="switch">Sign in</a>.</p>
+        </div>
+        <p id="auth-message" class="message" role="status" aria-live="polite"></p>
+        <noscript><p class="message">JavaScript is required for account access.</p></noscript>
+      </section>
+    </section>
+    <section class="dashboard" id="dashboard" hidden aria-label="Your learning dashboard">
+      <div class="dashboard-head"><div><p class="eyebrow">YOUR LEARNING SPACE</p><h1 id="welcome">Welcome</h1><p class="muted" id="account-name"></p></div><button id="logout" class="secondary">Sign out</button></div>
+      <div class="card"><h2>My learning topics</h2><p class="muted">Your own subscriptions and progress.</p><div id="topic-list" class="topic-list"></div></div>
+      <p class="message" id="dashboard-message" role="status" aria-live="polite"></p>
+    </section>
+    <section class="stats" id="stats" aria-label="Learning platform at a glance"><div><strong>13</strong><span>Learning topics</span></div><div><strong>715</strong><span>Catalog subtopics</span></div><div><strong>1–5</strong><span>Difficulty levels</span></div></section>
+  </main>
+  <footer class="wrap footer"><span>© LearniKal · Learn with purpose.</span><div><a href="/docs">API documentation</a><a href="https://github.com/kalinpetrovbg/LearniKal">GitHub ↗</a></div></footer>
+</body>
+</html>

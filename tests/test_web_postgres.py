@@ -1,0 +1,103 @@
+"""Optional PostgreSQL integration tests; run against a disposable test database only."""
+import os
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import psycopg
+from fastapi.testclient import TestClient
+
+from learnikal.api import app
+from learnikal.models import TopicInput, UserUpdate
+from learnikal.postgres import PostgresStore
+from learnikal.web import get_browser_store
+from learnikal.web_auth import BrowserStore, digest
+
+DSN = os.getenv("LEARNIKAL_TEST_DATABASE_URL")
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@unittest.skipUnless(DSN, "Set LEARNIKAL_TEST_DATABASE_URL to a disposable database")
+class BrowserPostgresTests(unittest.TestCase):
+    def setUp(self):
+        # A separate random schema ensures tests cannot touch pre-existing application tables.
+        import secrets
+        from psycopg import sql
+        self.schema = "web_test_" + secrets.token_hex(8)
+        with psycopg.connect(DSN) as conn:
+            conn.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(self.schema)))
+        self.addCleanup(self.drop_schema)
+        test_dsn = psycopg.conninfo.make_conninfo(DSN, options=f"-csearch_path={self.schema}")
+        self.store = PostgresStore(test_dsn, "unused")
+        with self.store._connect() as conn:
+            conn.execute((ROOT / "schema.sql").read_text(encoding="utf-8"))
+            for _ in range(2):
+                conn.execute((ROOT / "deploy/web-auth.sql").read_text(encoding="utf-8"))
+        self.browser = BrowserStore(self.store)
+        app.dependency_overrides[get_browser_store] = lambda: self.browser
+        self.addCleanup(app.dependency_overrides.pop, get_browser_store, None)
+        env = patch.dict(os.environ, {"LEARNIKAL_WEB_ORIGIN":"https://learnikal.com"})
+        env.start()
+        self.addCleanup(env.stop)
+        self.client = TestClient(app, base_url="https://learnikal.com")
+        self.addCleanup(self.client.close)
+        self.origin = {"Origin":"https://learnikal.com"}
+
+    def drop_schema(self):
+        from psycopg import sql
+        with psycopg.connect(DSN) as conn:
+            conn.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(self.schema)))
+
+    def signup(self, username):
+        response = self.client.post("/web/register", headers=self.origin, json={
+            "username":username, "first_name":username.title(), "last_name":"Example",
+            "email":username+"@example.com", "password":"long test password 123",
+        })
+        self.assertEqual(response.status_code, 201, response.text)
+        return self.client.cookies.get("__Host-learnikal_session")
+
+    def test_real_registration_session_scope_expiry_and_logout(self):
+        token_a = self.signup("alice")
+        user_a = self.browser.session_user_id(token_a)
+        topic = self.store.create_topic(TopicInput(slug="python", name="Python"))
+        self.store.subscribe_topic(user_a, topic.id)
+        self.assertEqual(self.client.get("/web/session").json()["subscriptions"][0]["topic_name"], "Python")
+        with self.store._connect() as conn:
+            row = conn.execute("SELECT password_hash FROM users WHERE id=%s", (user_a,)).fetchone()
+            self.assertTrue(row["password_hash"].startswith("$argon2id$"))
+            row = conn.execute("SELECT token_digest FROM web_sessions WHERE user_id=%s", (user_a,)).fetchone()
+            self.assertEqual(bytes(row["token_digest"]), digest(token_a))
+        token_b = self.signup("bob")
+        self.assertIsNone(self.browser.session_user_id(token_a))
+        response = self.client.get("/web/session?username=alice&user_id=" + str(user_a))
+        self.assertEqual(response.json()["user"]["username"], "bob")
+        self.assertEqual(response.json()["subscriptions"], [])
+        self.assertEqual(self.client.post("/web/logout", headers=self.origin, json={}).status_code, 200)
+        self.assertIsNone(self.browser.session_user_id(token_b))
+        response = self.client.post("/web/login", headers=self.origin, json={
+            "identifier":"alice@example.com", "password":"long test password 123"})
+        self.assertEqual(response.status_code, 200, response.text)
+        token = self.client.cookies.get("__Host-learnikal_session")
+        self.assertEqual(self.browser.session_user_id(token), user_a)
+        self.store.update_user(user_a, UserUpdate(first_name="Changed"))
+        self.assertIsNone(self.browser.session_user_id(token))
+        response = self.client.post("/web/login", headers=self.origin, json={
+            "identifier":"alice", "password":"long test password 123"})
+        self.assertEqual(response.status_code, 200)
+        token = self.client.cookies.get("__Host-learnikal_session")
+        with self.store._connect() as conn:
+            conn.execute("UPDATE web_sessions SET expires_at=now()-interval '1 second' WHERE token_digest=%s", (digest(token),))
+        self.assertEqual(self.client.get("/web/session").status_code, 401)
+
+    def test_limits_and_duplicate_registration(self):
+        self.signup("alice")
+        duplicate = self.client.post("/web/register", headers=self.origin, json={
+            "username":"alice", "first_name":"Alice", "last_name":"Example",
+            "email":"alice@example.com", "password":"long test password 123"})
+        self.assertEqual(duplicate.status_code, 409)
+        for _ in range(10):
+            self.assertTrue(self.browser.limit("login", "203.0.113.1", "unknown"))
+        self.assertFalse(self.browser.limit("login", "203.0.113.2", "unknown"))
+        with self.store._connect() as conn:
+            conn.execute("UPDATE web_auth_limits SET window_started=now()-interval '11 minutes'")
+        self.assertTrue(self.browser.limit("login", "203.0.113.2", "unknown"))
