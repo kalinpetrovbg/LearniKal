@@ -10,11 +10,23 @@ Open [LearniKal.com](https://learnikal.com/) for the public home page, registrat
 
 The browser uses separate same-origin /web/register, /web/login, /web/session and /web/logout routes. Passwords use the existing Argon2id hasher; registration requires at least 12 characters. Sessions are opaque random tokens stored only as SHA-256 digests in PostgreSQL, expire after 12 hours, are revoked on logout and invalidated by a profile update. HTTPS cookies are Secure, HttpOnly and SameSite=Strict. Browser mutations require an exact Origin and JSON body, and authentication attempts are rate-limited in PostgreSQL. No API key is sent to the browser. The browser dashboard uses only the authenticated user ID.
 
-This beta supports account creation, sign-in, a personal dashboard, topic selection and recorded progress. GET /web/learning returns the authenticated user's active catalog, subscription state, all-time rating aggregates and 20 most recent rated answers. POST /web/topics/{topic_id} accepts only a boolean subscribed field and adds or removes the current user's subscription without deleting answer history. Email ownership verification, password recovery and browser-based learning sessions are not implemented yet. Email addresses must not be trusted as verified identities. Public sign-up is rate-limited; review abuse protection and verification before promoting the service broadly.
+This beta supports account creation, sign-in, a personal dashboard, topic selection and recorded progress. GET /web/learning returns the authenticated user's active catalog, subscription state, all-time rating aggregates and 20 most recent rated answers. POST /web/topics/{topic_id} accepts only a boolean subscribed field and adds or removes the current user's subscription without deleting answer history. Browser learning sessions reuse QuestionSelectionService and the existing ratings table. Email ownership verification and password recovery are not implemented yet. Email addresses must not be trusted as verified identities. Public sign-up is rate-limited; review abuse protection and verification before promoting the service broadly.
 
 Deployment runs the dedicated idempotent deploy/migrate-web-auth.py migration to create web_sessions and web_auth_limits. No new secret is required. LEARNIKAL_WEB_ORIGIN defaults to https://learnikal.com; for local HTTP development set it explicitly to http://localhost:8000 (use that exact URL). The dependency-free HTML/CSS/JavaScript frontend is served by FastAPI, so EC2 needs no Node.js build step.
 
 Browser tests: python -m unittest discover -s tests -p test_web.py. The optional test_web_postgres.py suite uses LEARNIKAL_TEST_DATABASE_URL to exercise actual PostgreSQL storage in an isolated random schema. GitHub Actions supplies a disposable PostgreSQL 16 service.
+
+### Browser learning and optional AI evaluation
+
+Start Learning uses POST /web/lesson/start to resume or create a session-owned question attempt. POST /web/lesson/{attempt_id}/skip skips without scoring; POST /web/lesson/{attempt_id}/evaluate accepts only the answer text. Attempt ownership, active catalog membership and question fingerprints are checked server-side. Evaluation reserves a short lease and daily quota before calling the provider, then saves numeric ratings and the completed attempt in one database transaction. A completed retry returns the saved ratings without another provider call. If a provider call times out, a later retry can consume another quota slot; the database still prevents duplicate scores for the same attempt. No answer text or feedback is persisted by LearniKal. Provider retention policies apply separately.
+
+Practice mode is available by default. To enable **billable** automatic evaluation, configure these in the existing protected EC2 environment file, never in GitHub or browser code:
+
+- LEARNIKAL_AI_ENABLED=true
+- LEARNIKAL_OPENAI_API_KEY (a dedicated restricted project key)
+- LEARNIKAL_AI_MODEL (a Responses API model supporting strict structured outputs)
+
+Restart learnikal after editing its environment. The current hard daily quotas are 10 attempts per account and 100 total, including unsuccessful provider requests; set a separate provider budget and monitor usage. The integration uses the Responses API with store=false and validated structured ratings. AI scores are provisional; independence cannot establish whether a learner used outside assistance. Before enabling for public users, review privacy disclosure, provider retention, abuse prevention and model calibration. The current version sends only the question, difficulty and submitted text. Browser feedback is shown once and is not retained.
 
 ## API documentation
 

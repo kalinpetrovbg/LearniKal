@@ -15,3 +15,26 @@ CREATE TABLE IF NOT EXISTS web_auth_limits (
     attempts integer NOT NULL CHECK (attempts > 0)
 );
 CREATE INDEX IF NOT EXISTS web_auth_limits_window ON web_auth_limits (window_started);
+
+-- Browser attempts retain only question IDs, status and numeric answer references.
+CREATE TABLE IF NOT EXISTS web_learning_attempts (
+    id uuid PRIMARY KEY,
+    user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    question_id integer NOT NULL REFERENCES questions(id) ON DELETE CASCADE,
+    question_digest bytea NOT NULL,
+    status text NOT NULL CHECK (status IN ('pending','evaluating','complete','skipped')),
+    lease uuid,
+    lease_until timestamptz,
+    answer_id integer REFERENCES answers(id) ON DELETE SET NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS web_learning_one_open
+    ON web_learning_attempts(user_id) WHERE status IN ('pending','evaluating');
+CREATE INDEX IF NOT EXISTS web_learning_user_history ON web_learning_attempts(user_id, updated_at);
+CREATE TABLE IF NOT EXISTS web_evaluation_quota (
+    day date NOT NULL,
+    bucket text NOT NULL,
+    calls integer NOT NULL CHECK (calls > 0),
+    PRIMARY KEY(day,bucket)
+);

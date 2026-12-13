@@ -2,6 +2,7 @@
 import json
 import os
 import re
+from uuid import UUID
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -14,6 +15,7 @@ from pydantic import ValidationError
 from .models import UserInput
 from .postgres import UserConflictError
 from .web_auth import BrowserStore, SESSION_SECONDS
+from .web_lessons import Lessons
 
 ASSETS = Path(__file__).with_name("web_assets")
 router = APIRouter(prefix="/web", include_in_schema=False)
@@ -55,8 +57,9 @@ async def json_body(request: Request) -> dict:
     if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
         raise HTTPException(415, "JSON required")
     body = bytearray()
+    maximum = 24000 if request.url.path.endswith('/evaluate') else 8192
     async for chunk in request.stream():
-        if len(body) + len(chunk) > 8192:
+        if len(body) + len(chunk) > maximum:
             raise HTTPException(413, "Request too large")
         body.extend(chunk)
     try:
@@ -174,6 +177,36 @@ def change_subscription(
         raise HTTPException(400, "Supply a subscription state.")
     store.set_subscription(user_id, topic_id, payload["subscribed"])
     return {"ok": True}
+
+
+@router.post("/lesson/start")
+def start_lesson(payload: dict = Depends(json_body),
+                 user_id: int = Depends(current_user_id),
+                 store: BrowserStore = Depends(get_browser_store)):
+    if payload:
+        raise HTTPException(400, "Unexpected fields.")
+    return Lessons(store.store).start(user_id)
+
+
+@router.post("/lesson/{attempt_id}/skip")
+def skip_lesson(attempt_id: UUID, payload: dict = Depends(json_body),
+                user_id: int = Depends(current_user_id),
+                store: BrowserStore = Depends(get_browser_store)):
+    if payload:
+        raise HTTPException(400, "Unexpected fields.")
+    return Lessons(store.store).skip(user_id,attempt_id)
+
+
+@router.post("/lesson/{attempt_id}/evaluate")
+def evaluate_lesson(attempt_id: UUID, payload: dict = Depends(json_body),
+                    user_id: int = Depends(current_user_id),
+                    store: BrowserStore = Depends(get_browser_store)):
+    if set(payload) != {"text"}:
+        raise HTTPException(400, "Supply only the answer text.")
+    answer = text_field(payload,"text",4000).strip()
+    if not answer:
+        raise HTTPException(400, "Write an answer first.")
+    return Lessons(store.store).submit(user_id,attempt_id,answer)
 
 
 @router.post("/logout")

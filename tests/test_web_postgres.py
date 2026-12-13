@@ -8,7 +8,8 @@ import psycopg
 from fastapi.testclient import TestClient
 
 from learnikal.api import app
-from learnikal.models import AnswerInput, TopicInput, UserUpdate
+from learnikal.models import AnswerInput, TopicInput, UserUpdate, SubtopicInput, QuestionInput
+from learnikal.evaluator import Evaluation, EvaluationUnavailable
 from learnikal.postgres import PostgresStore
 from learnikal.web import get_browser_store
 from learnikal.web_auth import BrowserStore, digest
@@ -130,3 +131,68 @@ class BrowserPostgresTests(unittest.TestCase):
         with self.store._connect() as conn:
             conn.execute("UPDATE web_auth_limits SET window_started=now()-interval '11 minutes'")
         self.assertTrue(self.browser.limit("login", "203.0.113.2", "unknown"))
+
+
+    def test_browser_lessons_resume_scope_and_record_once(self):
+        token_a = self.signup("alice")
+        user_a = self.browser.session_user_id(token_a)
+        topic = self.store.create_topic(TopicInput(slug="python", name="Python"))
+        sub = self.store.create_subtopic(SubtopicInput(topic_id=topic.id,slug="lists",name="Lists"))
+        question = self.store.create_question(QuestionInput(topic_id=topic.id,subtopic_id=sub.id,
+            text="Explain lists.",difficulty=2))
+        self.store.subscribe_topic(user_a,topic.id)
+        start = lambda: self.client.post("/web/lesson/start",headers=self.origin,json={})
+        with patch("learnikal.evaluator.enabled",return_value=False):
+            first = start()
+            self.assertEqual(first.status_code,200,first.text)
+            data = first.json()
+            self.assertEqual(data["question"]["question_id"],question.id)
+            self.assertEqual(data["question"]["difficulty"],2)
+            self.assertEqual(start().json()["attempt_id"],data["attempt_id"])
+            path = "/web/lesson/"+data["attempt_id"]+"/evaluate"
+            self.assertEqual(self.client.post(path,headers=self.origin,json={"text":"Lists are ordered."}).status_code,503)
+        self.signup("bob")
+        self.assertEqual(self.client.post(path,headers=self.origin,json={"text":"x"}).status_code,404)
+        self.assertEqual(self.client.post("/web/lesson/"+data["attempt_id"]+"/skip",headers=self.origin,json={}).status_code,404)
+        response = self.client.post("/web/login",headers=self.origin,json={"identifier":"alice","password":"long test password 123"})
+        self.assertEqual(response.status_code,200)
+        result = Evaluation(score=4,independence_score=4,clarity_score=4,completeness_score=3,feedback="Good start.")
+        with patch("learnikal.evaluator.enabled",return_value=True), patch("learnikal.evaluator.evaluate",return_value=result) as mocked:
+            self.assertEqual(self.client.post(path,json={"text":"x"}).status_code,403)
+            self.assertEqual(self.client.post(path,headers=self.origin,json={"text":"x","score":5}).status_code,400)
+            first = self.client.post(path,headers=self.origin,json={"text":"Lists are ordered."})
+            self.assertEqual(first.status_code,200,first.text)
+            retry = self.client.post(path,headers=self.origin,json={"text":"Different answer."})
+            self.assertEqual(retry.status_code,200,retry.text)
+            self.assertEqual(first.json()["answer_id"],retry.json()["answer_id"])
+            self.assertTrue(retry.json()["already_saved"])
+            self.assertIsNone(retry.json()["feedback"])
+            mocked.assert_called_once()
+            self.assertEqual(self.client.get("/web/learning").json()["summary"]["answer_count"],1)
+            second = start().json()
+            self.assertNotEqual(second["attempt_id"],data["attempt_id"])
+            newpath = "/web/lesson/"+second["attempt_id"]+"/evaluate"
+            mocked.side_effect = EvaluationUnavailable
+            self.assertEqual(self.client.post(newpath,headers=self.origin,json={"text":"x"}).status_code,503)
+            self.assertEqual(start().json()["attempt_id"],second["attempt_id"])
+            self.assertEqual(self.client.get("/web/learning").json()["summary"]["answer_count"],1)
+            self.assertEqual(self.client.post("/web/lesson/"+second["attempt_id"]+"/skip",headers=self.origin,json={}).status_code,200)
+            self.assertEqual(self.client.post(newpath,headers=self.origin,json={"text":"x"}).status_code,409)
+
+
+    def test_lesson_quota_prevents_provider_call(self):
+        token = self.signup("alice")
+        user_id = self.browser.session_user_id(token)
+        topic = self.store.create_topic(TopicInput(slug="python",name="Python"))
+        sub = self.store.create_subtopic(SubtopicInput(topic_id=topic.id,slug="lists",name="Lists"))
+        self.store.create_question(QuestionInput(topic_id=topic.id,subtopic_id=sub.id,text="Explain a list.",difficulty=2))
+        self.store.subscribe_topic(user_id,topic.id)
+        start = self.client.post("/web/lesson/start",headers=self.origin,json={}).json()
+        with self.store._connect() as conn:
+            conn.execute("INSERT INTO web_evaluation_quota(day,bucket,calls) VALUES ((now() AT TIME ZONE 'UTC')::date,'global',100)")
+        with patch("learnikal.evaluator.enabled",return_value=True), patch("learnikal.evaluator.evaluate") as call:
+            response = self.client.post("/web/lesson/"+start["attempt_id"]+"/evaluate",
+                                        headers=self.origin,json={"text":"Answer"})
+            self.assertEqual(response.status_code,429,response.text)
+            call.assert_not_called()
+        self.assertEqual(self.client.get("/web/learning").json()["summary"]["answer_count"],0)

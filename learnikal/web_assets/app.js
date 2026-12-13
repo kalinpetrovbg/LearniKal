@@ -4,6 +4,7 @@ const loginPanel = $("login-panel"), registerPanel = $("register-panel"), messag
 const landing = $("landing"), dashboard = $("dashboard"), stats = $("stats");
 let generation = 0;
 let busy = false;
+let lesson = null, lessonBusy = false, lessonEpoch = 0, accountId = null;
 
 function modeFromPath() { return location.pathname === "/register" ? "register" : "login"; }
 function showMode(mode) {
@@ -20,7 +21,7 @@ function navigate(path) {
 function showLanding() {
   generation++;
   dashboard.hidden = true; landing.hidden = false; stats.hidden = false;
-  clearLearning();
+  clearLearning(); resetLesson(); accountId = null;
   $("welcome").textContent = "Welcome"; $("account-name").textContent = "";
   if (location.pathname === "/app") navigate("/login");
 }
@@ -36,6 +37,7 @@ async function request(path, data) {
   return {response, payload};
 }
 function showDashboard(data) {
+  if (accountId !== data.user.id) { resetLesson(); accountId = data.user.id; }
   landing.hidden = true; stats.hidden = true; dashboard.hidden = false;
   if (location.pathname !== "/app") history.replaceState({}, "", "/app");
   $("welcome").textContent = "Welcome, " + data.user.first_name;
@@ -185,9 +187,87 @@ document.querySelectorAll(".tabs a,.switch").forEach(link => link.addEventListen
   if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   event.preventDefault(); navigate(link.pathname);
 }));
+function resetLesson() {
+  lessonEpoch++; lesson = null; lessonBusy = false;
+  $("lesson-panel").hidden = true; $("lesson-result").hidden = true;
+  $("lesson-form").hidden = false; $("lesson-answer").value = "";
+  $("lesson-question").textContent = ""; $("lesson-context").textContent = "";
+  $("lesson-feedback").textContent = ""; $("lesson-ratings").replaceChildren();
+  $("lesson-message").textContent = ""; $("lesson-start").disabled = false;
+  $("lesson-start").hidden = false; $("lesson-next").disabled = false;
+}
+function lessonControls(disabled) {
+  $("lesson-start").disabled = disabled;
+  $("lesson-skip").disabled = disabled;
+  $("lesson-next").disabled = disabled;
+  $("lesson-evaluate").disabled = disabled || !lesson?.ai_enabled;
+}
+function showLesson(data) {
+  lesson = data;
+  $("lesson-panel").hidden = false; $("lesson-result").hidden = true;
+  $("lesson-form").hidden = false; $("lesson-start").hidden = true;
+  $("lesson-answer").value = "";
+  $("lesson-context").textContent = data.question.topic_name + " · " + data.question.subtopic_name + " · Difficulty " + data.question.difficulty + "/5";
+  $("lesson-question").textContent = data.question.text;
+  $("lesson-message").textContent = data.evaluating ? "An evaluation is in progress. If it does not finish, try again shortly." :
+    data.ai_enabled ? "" : "Practice mode: automatic AI scoring is not configured. You can practice and skip questions; no scores are recorded.";
+  $("lesson-disclosure").hidden = !data.ai_enabled;
+  lessonControls(false);
+}
+async function lessonRequest(path, payload) {
+  const epoch = lessonEpoch;
+  const {response, payload: data} = await request(path, payload);
+  if (epoch !== lessonEpoch) throw new Error("Session changed.");
+  if (response.status === 401) { showLanding(); throw new Error("Please sign in again."); }
+  if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Learning request failed. Please try again.");
+  return data;
+}
+async function startLesson(skip) {
+  if (lessonBusy) return;
+  lessonBusy = true; const epoch = lessonEpoch; lessonControls(true);
+  $("lesson-message").textContent = "";
+  try {
+    if (skip && lesson) {
+      await lessonRequest("/web/lesson/" + lesson.attempt_id + "/skip", {});
+      if (epoch !== lessonEpoch) return;
+      $("lesson-answer").value = "";
+    }
+    const data = await lessonRequest("/web/lesson/start", {});
+    if (epoch === lessonEpoch && !dashboard.hidden) showLesson(data);
+  } catch (e) {
+    if (epoch === lessonEpoch && !dashboard.hidden) $("lesson-message").textContent = e.message;
+  } finally { if (epoch === lessonEpoch) { lessonBusy = false; lessonControls(false); } }
+}
+$("lesson-start").addEventListener("click", () => startLesson(false));
+$("lesson-skip").addEventListener("click", () => startLesson(true));
+$("lesson-next").addEventListener("click", () => startLesson(false));
+$("lesson-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (lessonBusy || !lesson?.ai_enabled) return;
+  const text = $("lesson-answer").value.trim();
+  if (!text) return;
+  lessonBusy = true; const epoch = lessonEpoch; lessonControls(true);
+  $("lesson-message").textContent = "Evaluating your answer…";
+  try {
+    const data = await lessonRequest("/web/lesson/" + lesson.attempt_id + "/evaluate", {text});
+    if (epoch !== lessonEpoch || dashboard.hidden) return;
+    $("lesson-answer").value = ""; $("lesson-form").hidden = true;
+    const ratings = $("lesson-ratings"); ratings.replaceChildren();
+    for (const [label,key] of [["Score","score"],["Independence","independence_score"],["Clarity","clarity_score"],["Completeness","completeness_score"]]) {
+      const tile = document.createElement("div"), n = document.createElement("strong"), t = document.createElement("span");
+      n.textContent = data.ratings[key] + " / 5"; t.textContent = label;
+      tile.append(n,t); ratings.append(tile);
+    }
+    $("lesson-feedback").textContent = data.feedback || "This result was already saved. Feedback is not retained.";
+    $("lesson-result").hidden = false; $("lesson-message").textContent = "";
+    await refreshSession();
+  } catch (e) {
+    if (epoch === lessonEpoch && !dashboard.hidden) $("lesson-message").textContent = e.message;
+  } finally { if (epoch === lessonEpoch) { lessonBusy = false; lessonControls(false); } }
+});
 $("logout").addEventListener("click", async () => {
   const button = $("logout"); button.disabled = true;
-  generation++;
+  generation++; resetLesson();
   try {
     const {response} = await request("/web/logout", {});
     if (!response.ok) throw new Error("logout failed");

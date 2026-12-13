@@ -141,5 +141,35 @@ class BrowserTests(unittest.TestCase):
         self.assertNotIn("short", response.text)
 
 
+class EvaluatorTests(unittest.TestCase):
+    def test_strict_provider_response_and_privacy(self):
+        import json
+        from io import BytesIO
+        from learnikal import evaluator
+        result = {"score":4,"independence_score":3,"clarity_score":4,"completeness_score":5,"feedback":"Good explanation."}
+        provider = {"status":"completed","output":[{"type":"message","content":[
+            {"type":"output_text","text":json.dumps(result)}]}]}
+        env = {"LEARNIKAL_AI_ENABLED":"true","LEARNIKAL_OPENAI_API_KEY":"test-only",
+               "LEARNIKAL_AI_MODEL":"test-model"}
+        with patch.dict("os.environ",env), patch("learnikal.evaluator.urlopen",return_value=BytesIO(json.dumps(provider).encode())) as call:
+            parsed = evaluator.evaluate("Explain a list.",2,"Ordered collection.")
+            self.assertEqual(parsed.score,4)
+            request = call.call_args.args[0]
+            payload = json.loads(request.data)
+            self.assertFalse(payload["store"])
+            self.assertEqual(request.full_url,"https://api.openai.com/v1/responses")
+            self.assertEqual(set(json.loads(payload["input"])),{"question","difficulty","learner_answer"})
+            self.assertTrue(payload["text"]["format"]["strict"])
+        result["score"] = 6
+        provider["output"][0]["content"][0]["text"] = json.dumps(result)
+        with patch.dict("os.environ",env), patch("learnikal.evaluator.urlopen",return_value=BytesIO(json.dumps(provider).encode())):
+            with self.assertRaises(evaluator.EvaluationUnavailable):
+                evaluator.evaluate("question",2,"answer")
+        with patch.dict("os.environ",{"LEARNIKAL_AI_ENABLED":"false"}), patch("learnikal.evaluator.urlopen") as call:
+            with self.assertRaises(evaluator.EvaluationUnavailable):
+                evaluator.evaluate("question",2,"answer")
+            call.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
