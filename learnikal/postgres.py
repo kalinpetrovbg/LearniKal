@@ -822,14 +822,17 @@ class PostgresStore:
         except psycopg.Error as exc:
             raise StorageError("PostgreSQL read failed") from exc
 
-    def dashboard(self, username: str | None = None) -> DashboardContext:
+    def dashboard(self, username: str | None = None, *, user_id: int | None = None) -> DashboardContext:
         try:
             with self._connect() as conn:
-                user_id = self._user_id(conn, username=username)
+                if user_id is None:
+                    user_id = self._user_id(conn, username=username)
                 user = conn.execute(
                     "SELECT id, username, first_name, last_name FROM users WHERE id = %s",
                     (user_id,),
                 ).fetchone()
+                if user is None:
+                    raise UserNotFoundError
                 rows = conn.execute(
                     """SELECT t.id AS topic_id, t.name AS topic_name,
                               COUNT(a.id) AS answer_count,

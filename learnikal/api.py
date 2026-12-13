@@ -363,3 +363,9 @@ def get_answer(
     store: PostgresStore = Depends(get_store),
 ) -> Answer:
     return store.get_answer(answer_id)
+
+
+# Public portal and separate session-authenticated browser routes.
+from .web import install_browser
+
+install_browser(app)

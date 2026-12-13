@@ -4,6 +4,18 @@ LearniKal is a FastAPI service for learning sessions. It stores users, learning 
 
 The production service runs on AWS EC2. Nginx terminates HTTPS and proxies the API to Uvicorn on `127.0.0.1:8000`; PostgreSQL runs locally on the same EC2 instance. A push to the `main` branch deploys the current code automatically through GitHub Actions.
 
+## Browser portal (beta)
+
+Open [LearniKal.com](https://learnikal.com/) for the public home page, registration and login. The personal dashboard lives at /app; /dashboard remains the existing trusted API route.
+
+The browser uses separate same-origin /web/register, /web/login, /web/session and /web/logout routes. Passwords use the existing Argon2id hasher; registration requires at least 12 characters. Sessions are opaque random tokens stored only as SHA-256 digests in PostgreSQL, expire after 12 hours, are revoked on logout and invalidated by a profile update. HTTPS cookies are Secure, HttpOnly and SameSite=Strict. Browser mutations require an exact Origin and JSON body, and authentication attempts are rate-limited in PostgreSQL. No API key is sent to the browser. The browser dashboard uses only the authenticated user ID.
+
+This beta supports account creation, sign-in and a read-only dashboard of existing subscriptions. Email ownership verification, password recovery, topic selection and browser-based learning sessions are not implemented yet. Email addresses must not be trusted as verified identities. Public sign-up is rate-limited; review abuse protection and verification before promoting the service broadly.
+
+Deployment creates web_sessions and web_auth_limits through the existing idempotent migration path. No new secret is required. LEARNIKAL_WEB_ORIGIN defaults to https://learnikal.com; for local HTTP development set it explicitly to http://localhost:8000 (use that exact URL). The dependency-free HTML/CSS/JavaScript frontend is served by FastAPI, so EC2 needs no Node.js build step.
+
+Browser tests: python -m unittest discover -s tests -p test_web.py
+
 ## API documentation
 
 FastAPI provides interactive API documentation at:
@@ -14,7 +26,7 @@ FastAPI provides interactive API documentation at:
 
 ## Authentication and configuration
 
-Every endpoint except `GET /health` requires an `X-API-Key` request header.
+The existing machine API endpoints except `GET /health` require an `X-API-Key` request header. Public portal pages and the separate `/web/*` browser routes use the browser authentication model above.
 
 The service reads these environment variables:
 
@@ -97,7 +109,7 @@ For the initial learning flow, the learner submits `{"text":"..."}` to `POST /qu
 
 New users start with no topic subscriptions. The deployment migration seeds the configured learning user's current active topics once, preserving existing behavior. Later deployments do not restore removed subscriptions.
 
-Passwords are hashed with Argon2id and are never returned by the API. The current API uses the shared API key and does not expose a user login endpoint.
+Passwords are hashed with Argon2id and are never returned by the API. The trusted user administration API uses the shared API key. The separate browser login endpoint is `POST /web/login`.
 
 ### Study instructions
 
