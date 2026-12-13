@@ -273,3 +273,21 @@ class BrowserPostgresTests(unittest.TestCase):
         self.assertEqual(self.client.get("/forgot-password").status_code,200)
         self.assertEqual(self.client.get("/reset-password").status_code,200)
         self.assertEqual(self.client.get("/verify-email").status_code,200)
+
+
+    def test_expired_or_stale_account_tokens_cannot_be_consumed(self):
+        token=self.signup("alice")
+        uid=self.browser.session_user_id(token)
+        from learnikal.recovery import Recovery
+        r=Recovery(self.store)
+        _,verify=r.request_verify(uid)
+        self.assertTrue(r.consume(verify,"verify"))
+        _,reset=r.request_reset("alice@example.com")
+        with self.store._connect() as conn:
+            conn.execute("UPDATE web_account_tokens SET expires_at=now()-interval '1 second'")
+        self.assertFalse(r.consume(reset,"reset","long new password 456"))
+        _,reset=r.request_reset("alice@example.com")
+        self.store.update_user(uid,UserUpdate(email="changed@example.com"))
+        self.assertFalse(r.consume(reset,"reset","long new password 456"))
+        self.assertIsNone(r.request_reset("changed@example.com"))
+        self.assertFalse(r.status(uid)["verified"])

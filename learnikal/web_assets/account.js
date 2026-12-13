@@ -17,7 +17,7 @@ async function send(path,data,button,success){
     const result=await response.json();
     if(!response.ok)throw Error(typeof result.detail==="string"?result.detail:"Request failed. Please try again.");
     $("account-message").textContent=tr(success);
-    if(mode!=="forgot"){token="";if(mode==="reset")$("reset-form").hidden=true;else button.hidden=true}
+    if(mode!=="forgot"){token="";if(mode==="reset"){$("reset-form").reset();$("reset-form").hidden=true}else button.hidden=true}
     else $("forgot-form").reset();
   }catch(e){$("account-message").textContent=tr(e.message)}
   finally{button.disabled=false}

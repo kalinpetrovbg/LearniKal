@@ -14,7 +14,7 @@ from .postgres import PASSWORD_HASHER, StorageError
 from .web_auth import digest
 
 logger = logging.getLogger(__name__)
-EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+EMAIL = re.compile(r"[A-Za-z0-9.!#$%&'*+/=?^_{|}~\-]+@(?:[A-Za-z0-9](?:[A-Za-z0-9\-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z0-9](?:[A-Za-z0-9\-]{0,61}[A-Za-z0-9])?")
 
 
 def mail_enabled():
@@ -53,7 +53,7 @@ def send_account_email(recipient, purpose, token, origin, language):
                 smtp.ehlo()
             if os.getenv("LEARNIKAL_SMTP_USER"):
                 smtp.login(os.environ["LEARNIKAL_SMTP_USER"],os.environ["LEARNIKAL_SMTP_PASSWORD"])
-            smtp.send_message(msg)
+            smtp.send_message(msg,from_addr=os.environ["LEARNIKAL_SMTP_FROM"],to_addrs=[recipient])
     except (OSError,smtplib.SMTPException,ValueError,KeyError):
         logger.warning("Account email delivery failed")
 
@@ -80,7 +80,7 @@ class Recovery:
             return None
         token=secrets.token_urlsafe(32)
         conn.execute("DELETE FROM web_account_tokens WHERE expires_at<=now()")
-        # A small cooldown bounds outstanding links without invalidating previously delivered links.
+        # Route-level rate limits bound issuance; earlier links remain valid until consumed or expired.
         ttl=3600 if purpose=="verify" else 900
         conn.execute("""INSERT INTO web_account_tokens(digest,user_id,email,user_version,purpose,expires_at)
             VALUES (%s,%s,lower(%s),%s,%s,now()+make_interval(secs=>%s))""",
