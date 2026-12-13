@@ -21,7 +21,7 @@ function navigate(path) {
 }
 function showLanding() {
   generation++;
-  dashboard.hidden = true; landing.hidden = false; stats.hidden = false;
+  dashboard.hidden = true; $("pending-panel").hidden=true; $("admin-link").hidden=true; landing.hidden = false; stats.hidden = false;
   clearLearning(); resetLesson(); accountId = null; lastDashboard=null; lastLearning=null;
   $("welcome").textContent = "Welcome"; $("account-name").textContent = "";
   if (location.pathname === "/app") navigate("/login");
@@ -40,7 +40,7 @@ async function request(path, data) {
 function showDashboard(data) {
   lastDashboard=data;
   if (accountId !== data.user.id) { resetLesson(); accountId = data.user.id; }
-  landing.hidden = true; stats.hidden = true; dashboard.hidden = false;
+  landing.hidden = true; stats.hidden = true; dashboard.hidden = false; $("pending-panel").hidden=true; $("admin-link").hidden=!data.admin;
   if (location.pathname !== "/app") history.replaceState({}, "", "/app");
   $("welcome").textContent = tr("Welcome, ") + data.user.first_name;
   $("account-name").textContent = "@" + data.user.username;
@@ -198,6 +198,16 @@ async function refreshSession() {
   try {
     const {response, payload} = await request("/web/session");
     if (generation !== epoch) return false;
+    if(response.ok && ["pending","blocked"].includes(payload.access)){
+      clearLearning();resetLesson();accountId=null;lastDashboard=null;lastLearning=null;
+      landing.hidden=true;dashboard.hidden=true;stats.hidden=true;$("admin-link").hidden=true;
+      $("pending-panel").hidden=false;
+      $("pending-title").textContent=tr(payload.access==="blocked"?"Account blocked":"Account awaiting approval");
+      $("pending-state").textContent=tr(payload.access==="blocked"?"Contact the administrator.":payload.verified?"Email verified. Wait for administrator approval.":payload.mail_available?"Verify your email, then wait for administrator approval.":"Email delivery is not configured. Contact the administrator.");
+      $("pending-verify").hidden=payload.verified||!payload.mail_available||payload.access==="blocked";
+      $("pending-message").textContent="";
+      return true;
+    }
     if (response.ok && payload.user && Array.isArray(payload.subscriptions)) {
       clearLearning(); showDashboard(payload); await Promise.all([loadLearning(epoch),loadEmailStatus(epoch)]); return true;
     }
@@ -206,6 +216,18 @@ async function refreshSession() {
   } catch (_) { if (generation === epoch) { showLanding(); message.textContent = "Unable to connect. Please try again."; } }
   return false;
 }
+$("pending-refresh").addEventListener("click",refreshSession);
+$("pending-logout").addEventListener("click",()=>$("logout").click());
+$("pending-verify").addEventListener("click",async()=>{
+  const epoch=generation,button=$("pending-verify");button.disabled=true;
+  try{
+    const {response,payload}=await request("/web/account/verify/request",{language:portalLanguage});
+    if(epoch!==generation)return;
+    if(!response.ok)throw Error(payload.detail||"Request failed. Please try again.");
+    $("pending-message").textContent=tr("If needed, a verification link will be sent. Check your inbox.");
+  }catch(e){if(epoch===generation)$("pending-message").textContent=tr(e.message)}
+  finally{button.disabled=false}
+});
 async function loadEmailStatus(epoch){
   try{
     const {response,payload}=await request("/web/account/email");

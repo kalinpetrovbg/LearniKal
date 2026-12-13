@@ -18,6 +18,7 @@ from .web_auth import BrowserStore, SESSION_SECONDS
 from .web_lessons import Lessons
 from . import recovery
 from .accounts import Accounts
+from .admin import Admin
 
 ASSETS = Path(__file__).with_name("web_assets")
 router = APIRouter(prefix="/web", include_in_schema=False)
@@ -59,7 +60,8 @@ async def json_body(request: Request) -> dict:
     if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
         raise HTTPException(415, "JSON required")
     body = bytearray()
-    maximum = 24000 if request.url.path.endswith(('/evaluate','/tutor')) else 8192
+    maximum = (1100000 if request.url.path.startswith("/web/admin/resources/") else
+               24000 if request.url.path.endswith(('/evaluate','/tutor')) else 8192)
     async for chunk in request.stream():
         if len(body) + len(chunk) > maximum:
             raise HTTPException(413, "Request too large")
@@ -198,6 +200,21 @@ def admin_decide(target: Annotated[int,ApiPath(ge=1,le=2147483647)],
     if set(payload)!={"state"} or payload["state"] not in ("approved","blocked"):
         raise HTTPException(400,"Invalid account decision.")
     return Accounts(store.store).decide(actor,target,payload["state"])
+
+
+@router.get("/admin/resources/{resource}")
+def admin_resource(resource: str, offset: Annotated[int, Query(ge=0,le=1000000)] = 0,
+                   search: Annotated[str,Query(max_length=100)] = "",
+                   actor: int = Depends(administrator),
+                   store: BrowserStore = Depends(get_browser_store)):
+    return Admin(store.store).listing(actor,resource,offset,search)
+
+
+@router.post("/admin/resources/{resource}/{action}")
+def admin_mutation(resource: str,action: str,payload: dict = Depends(json_body),
+                   actor: int = Depends(administrator),
+                   store: BrowserStore = Depends(get_browser_store)):
+    return Admin(store.store).mutate(actor,resource,action,payload)
 
 
 @router.post("/admin/notifications/retry")
@@ -410,6 +427,10 @@ def install_browser(app: FastAPI) -> None:
     @app.get("/app", include_in_schema=False)
     def portal():
         return portal_file("index.html")
+
+    @app.get("/admin",include_in_schema=False)
+    def admin_portal(actor: int = Depends(administrator)):
+        return portal_file("admin.html")
 
     @app.get("/forgot-password",include_in_schema=False)
     @app.get("/reset-password",include_in_schema=False)

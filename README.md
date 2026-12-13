@@ -200,3 +200,12 @@ Email delivery is intentionally disabled until the operator configures a trusted
 - LEARNIKAL_SMTP_USER and LEARNIKAL_SMTP_PASSWORD (if authentication required)
 
 Use a sender/domain approved by the provider. Restart the service after configuration and test real delivery and recovery with a disposable account. SMTP delivery errors are logged without message content or tokens. The browser does not claim delivery, only that a link will be sent if eligible. Tests mock email delivery.
+
+
+### Private administrator and account approval
+
+Browser learning access is deny-by-default. Existing accounts other than the pinned administrator require verified email and explicit approval. Bootstrap the existing administrator once on EC2 as the trusted operator, after the migration, using `sudo -u postgres /opt/learnikal/.venv/bin/python /opt/learnikal/deploy/bootstrap-admin.py --email YOUR_EXISTING_EMAIL`. The singleton administrator is tied to a database ID and normalized email, cannot be changed through the portal, and is not inferred from a registration. No administrator exists until the operator bootstraps one.
+
+The private /admin page uses the browser session, server-side role checks and origin validation for all changes. Approve/block accounts, manage catalog records, create/edit/delete ordinary users (password changes use email recovery), manage subscriptions and view/add ratings. Deleting users also deletes their answers; catalog deletion may affect related records. Admin audit rows record authorized attempts, not guaranteed success. Public Swagger, ReDoc and OpenAPI endpoints are disabled; the trusted machine API still requires its separate secret key, which is not sent to the browser. Account approval is applied to browser endpoints, not privileged machine-key operations.
+
+Registration notices are queued durably even if SMTP is unavailable. Each new registration attempts delivery to the pinned administrator's address after the transaction commits; an administrator can retry unsent notices after SMTP configuration. Failed notices are eligible again after a five-minute lease. No real mail delivery is possible until SMTP is configured. The account flow does not claim delivery, and the notice contains only account ID and a link to the authenticated dashboard.

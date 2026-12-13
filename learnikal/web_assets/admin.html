@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f5f7fc"><title>LearniKal — Admin Dashboard</title>
+<link rel="icon" href="/portal-assets/logo.svg" type="image/svg+xml"><link rel="stylesheet" href="/portal-assets/style.css?v=7">
+<script defer src="/portal-assets/preferences.js?v=7"></script><script defer src="/portal-assets/admin.js?v=7"></script></head>
+<body><header class="wrap header"><a class="brand" href="/app"><img src="/portal-assets/logo.svg" alt="" width="42" height="42"><span>Learni<span>Kal</span></span></a>
+<nav><a href="/app">Learning Dashboard</a><label class="sr-only" for="language">Language</label><select id="language"><option value="en">EN</option><option value="bg">БГ</option></select><button id="theme-toggle" class="secondary compact" type="button">Dark mode</button><button id="admin-logout" class="secondary compact">Sign out</button></nav></header>
+<main class="wrap admin-page"><p class="eyebrow">PRIVATE ADMINISTRATION</p><h1>Admin Dashboard</h1>
+<p class="muted">Manage accounts, learning catalog and records. Changes affect live data.</p>
+<div id="admin-tabs" class="admin-tabs" role="group" aria-label="Resources">
+<button class="secondary" data-resource="users">Users &amp; approvals</button><button class="secondary" data-resource="topics">Topics</button><button class="secondary" data-resource="subtopics">Subtopics</button><button class="secondary" data-resource="questions">Questions</button><button class="secondary" data-resource="instructions">Instructions</button><button class="secondary" data-resource="subscriptions">Subscriptions</button><button class="secondary" data-resource="answers">Answers</button>
+</div>
+<section class="card admin-controls"><h2 id="resource-title">Users &amp; approvals</h2>
+<div class="lesson-actions"><input id="admin-search" type="search" maxlength="100" placeholder="Search records" aria-label="Search records"><button id="admin-refresh" class="secondary">Refresh</button><button id="admin-new" class="primary">Add record</button></div>
+<p id="notice-state" class="small"></p><button id="retry-notices" class="secondary compact" hidden>Retry unsent notifications</button>
+<p id="admin-message" role="status" class="message"></p>
+<div class="admin-table-wrap"><table class="admin-table"><thead id="admin-columns"></thead><tbody id="admin-rows"></tbody></table></div>
+<div class="lesson-actions"><button id="admin-prev" class="secondary">Previous</button><span id="admin-page-number"></span><button id="admin-next" class="secondary">Next</button></div></section>
+<section class="card" id="admin-editor" hidden><h2 id="editor-title">Edit record</h2><form id="admin-form"><div id="editor-fields" class="editor-fields"></div><div class="lesson-actions"><button class="primary" type="submit">Save</button><button id="editor-cancel" class="secondary" type="button">Cancel</button></div></form></section>
+</main></body></html>

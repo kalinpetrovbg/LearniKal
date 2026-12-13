@@ -40,7 +40,7 @@ jobs:
       - run: python -m unittest discover -s tests -p test_web_postgres.py
       - run: python -m unittest discover -s tests -p test_api.py
       - run: python -m compileall -q learnikal
-      - run: node --check learnikal/web_assets/app.js
+      - run: for file in learnikal/web_assets/*.js; do node --check "$file"; done
   deploy:
     needs: test
     name: Deploy to EC2
@@ -88,4 +88,7 @@ jobs:
             curl -fsS http://127.0.0.1:8000/ >/dev/null
             curl -fsS http://127.0.0.1:8000/portal-assets/app.js >/dev/null
             test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/web/session)" = 401
+            for path in docs redoc openapi.json; do
+              test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/$path)" = 404
+            done
             sudo -u postgres .venv/bin/python deploy/drop-obsolete-learning-tables.py

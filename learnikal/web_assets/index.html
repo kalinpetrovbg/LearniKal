@@ -7,14 +7,14 @@
   <meta name="theme-color" content="#f5f7fc">
   <title>LearniKal — Learn smarter. Grow faster.</title>
   <link rel="icon" href="/portal-assets/logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/portal-assets/style.css?v=6">
-  <script defer src="/portal-assets/preferences.js?v=6"></script>
-  <script defer src="/portal-assets/app.js?v=5"></script>
+  <link rel="stylesheet" href="/portal-assets/style.css?v=7">
+  <script defer src="/portal-assets/preferences.js?v=7"></script>
+  <script defer src="/portal-assets/app.js?v=7"></script>
 </head>
 <body>
   <header class="wrap header">
     <a class="brand" href="/" aria-label="LearniKal home"><img src="/portal-assets/logo.svg" alt="" width="42" height="42"><span>Learni<span>Kal</span></span></a>
-    <nav><a href="/docs">API docs</a><a href="#features">Features</a>
+    <nav><a id="admin-link" href="/admin" hidden>Admin Dashboard</a><a href="#features">Features</a>
       <label class="sr-only" for="language">Language</label><select id="language" aria-label="Language"><option value="en">EN</option><option value="bg">БГ</option></select>
       <button id="theme-toggle" class="secondary compact" type="button" aria-pressed="false">Dark mode</button></nav>
   </header>
@@ -55,13 +55,21 @@
             <label for="confirm-password">Confirm password</label><input id="confirm-password" type="password" autocomplete="new-password" minlength="12" maxlength="200" required>
             <button type="submit" class="primary">Create account <span aria-hidden="true">→</span></button>
           </form>
-          <p class="small">Verify your email after signing in to enable password recovery when email delivery is configured.</p>
+          <p class="small">New accounts require email verification and administrator approval before learning.</p>
           <p class="small">Already registered? <a href="/login" class="switch">Sign in</a>.</p>
         </div>
         <p id="auth-message" class="message" role="status" aria-live="polite"></p>
         <noscript><p class="message">JavaScript is required for account access.</p></noscript>
       </section>
     </section>
+    <section class="account-page" id="pending-panel" hidden><section class="card">
+      <h2 id="pending-title">Account awaiting approval</h2>
+      <p class="muted" id="pending-state"></p>
+      <div class="lesson-actions"><button type="button" class="secondary" id="pending-verify" hidden>Send verification link</button>
+      <button type="button" class="secondary" id="pending-refresh">Check status</button>
+      <button type="button" class="secondary" id="pending-logout">Sign out</button></div>
+      <p class="message" id="pending-message" role="status"></p>
+    </section></section>
     <section class="dashboard" id="dashboard" hidden aria-label="Your learning dashboard">
       <div class="dashboard-head"><div><p class="eyebrow">YOUR LEARNING SPACE</p><h1 id="welcome">Welcome</h1><p class="muted" id="account-name"></p></div><button id="logout" class="secondary">Sign out</button></div>
       <section class="card email-card" aria-label="Account email">
@@ -120,6 +128,6 @@
     </section>
     <section class="stats" id="stats" aria-label="Learning platform at a glance"><div><strong>13</strong><span>Learning topics</span></div><div><strong>715</strong><span>Catalog subtopics</span></div><div><strong>1–5</strong><span>Difficulty levels</span></div></section>
   </main>
-  <footer class="wrap footer"><span>© LearniKal · Learn with purpose.</span><div><a href="/docs">API documentation</a><a href="https://github.com/kalinpetrovbg/LearniKal">GitHub ↗</a></div></footer>
+  <footer class="wrap footer"><span>© LearniKal · Learn with purpose.</span></footer>
 </body>
 </html>
