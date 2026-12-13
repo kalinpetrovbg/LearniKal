@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f5f7fc"><title>LearniKal — My Profile</title>
+<link rel="icon" href="/portal-assets/logo.svg" type="image/svg+xml"><link rel="stylesheet" href="/portal-assets/style.css?v=8">
+<script defer src="/portal-assets/preferences.js?v=8"></script><script defer src="/portal-assets/profile.js?v=8"></script></head>
+<body><header class="wrap header"><a class="brand" href="/app" aria-label="LearniKal home"><img src="/portal-assets/logo.svg" alt="" width="42" height="42"><span>Learni<span>Kal</span></span></a>
+<nav><a class="profile-nav" href="/app">Learning Dashboard</a><a id="admin-link" href="/admin" hidden>Admin Dashboard</a>
+<label class="sr-only" for="language">Language</label><select id="language" aria-label="Language"><option value="en">EN</option><option value="bg">БГ</option></select>
+<button id="theme-toggle" class="secondary compact" type="button" aria-pressed="false">Dark mode</button><button id="profile-logout" class="secondary compact" type="button">Sign out</button></nav></header>
+<main class="wrap profile-page"><h1>My Profile</h1><p id="profile-message" class="message" role="status" aria-live="polite"></p>
+<div id="profile-grid" class="profile-grid" hidden><section class="card"><h2>Account details</h2><p class="muted">Your personal information and email status.</p>
+<dl class="profile-details"><div><dt>First name</dt><dd id="profile-first"></dd></div><div><dt>Last name</dt><dd id="profile-last"></dd></div>
+<div><dt>Username</dt><dd id="profile-username"></dd></div><div><dt>Email address</dt><dd id="profile-email"></dd></div>
+<div><dt>Email status</dt><dd id="profile-verified"></dd></div></dl>
+<div class="lesson-actions"><button class="secondary" type="button" id="profile-verify" hidden>Send verification link</button></div>
+<p class="message" id="verify-message" role="status"></p></section>
+<section class="card"><h2>Change your password</h2><p class="muted">Changing your password signs you out on all devices.</p>
+<form id="password-form"><label for="current-password">Current password</label><input id="current-password" type="password" maxlength="200" required autocomplete="current-password">
+<label for="new-password">New password</label><input id="new-password" type="password" minlength="12" maxlength="200" required autocomplete="new-password">
+<label for="confirm-password">Confirm new password</label><input id="confirm-password" type="password" minlength="12" maxlength="200" required autocomplete="new-password">
+<button class="primary" type="submit">Change password</button></form>
+<p class="message" id="password-message" role="status"></p></section>
+<section class="card"><h2>Language and theme</h2><p class="muted">Choose your language and appearance in the top navigation.</p><a href="/app">Back to learning</a></section></div></main></body></html>

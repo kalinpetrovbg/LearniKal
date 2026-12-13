@@ -89,6 +89,8 @@ class BrowserTests(unittest.TestCase):
         for path in ("/docs","/redoc","/openapi.json","/docs/oauth2-redirect","/portal-assets/admin.html","/portal-assets/admin.js","/portal-assets/index.html"):
             self.assertEqual(self.client.get(path).status_code,404)
         self.assertEqual(self.client.get("/admin").status_code,401)
+        self.assertEqual(self.client.get("/profile").status_code,401)
+        self.assertEqual(self.client.get("/portal-assets/profile.html").status_code,404)
         self.assertEqual(self.client.get("/admin-assets/admin.js").status_code,401)
 
     def test_registration_login_logout_and_revocation(self):

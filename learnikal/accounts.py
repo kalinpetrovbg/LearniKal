@@ -39,6 +39,11 @@ class Accounts:
         if not Accounts._status(conn,actor)["admin"]:
             raise HTTPException(403,"Administrator access required.")
 
+    @staticmethod
+    def mail_available():
+        from .recovery import mail_enabled
+        return mail_enabled()
+
     def listing(self,actor,offset):
         try:
             with self.store._connect() as conn:
@@ -48,7 +53,7 @@ class Accounts:
                     (offset,)).fetchall()
                 notices=conn.execute("SELECT COUNT(*) AS count FROM web_registration_notices WHERE sent_at IS NULL").fetchone()
                 return {"accounts":rows[:100],"next_offset":offset+100 if len(rows)>100 else None,
-                        "unsent_notices":notices["count"]}
+                        "unsent_notices":notices["count"],"mail_available":self.mail_available()}
         except psycopg.Error as exc:
             raise StorageError("Account administration unavailable") from exc
 
