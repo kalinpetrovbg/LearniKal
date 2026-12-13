@@ -157,7 +157,31 @@ class BrowserStore:
                        ORDER BY a.created_at DESC, a.id DESC LIMIT 20""",
                     (user_id,),
                 ).fetchall()
-                return {"topics": topics, "summary": summary, "recent": recent}
+                activity = conn.execute(
+                    """WITH days AS (SELECT generate_series(
+                           (now() AT TIME ZONE 'UTC')::date - 13,
+                           (now() AT TIME ZONE 'UTC')::date, '1 day'::interval)::date AS day)
+                       SELECT days.day, COUNT(a.id) AS count, ROUND(AVG(a.score)::numeric,2) AS average
+                       FROM days LEFT JOIN answers a ON a.user_id=%s
+                         AND a.created_at >= days.day::timestamp AT TIME ZONE 'UTC'
+                         AND a.created_at < (days.day+1)::timestamp AT TIME ZONE 'UTC'
+                       GROUP BY days.day ORDER BY days.day""", (user_id,)
+                ).fetchall()
+                goal = conn.execute("SELECT daily_goal FROM web_learning_preferences WHERE user_id=%s", (user_id,)).fetchone()
+                weak = conn.execute(
+                    """WITH latest AS (SELECT DISTINCT ON (question_id) question_id,score
+                           FROM answers WHERE user_id=%s AND question_id IS NOT NULL
+                           ORDER BY question_id,created_at DESC,id DESC)
+                       SELECT COUNT(*) AS count FROM latest l
+                       JOIN questions q ON q.id=l.question_id AND q.is_active
+                       JOIN subtopics s ON s.id=q.subtopic_id AND s.is_active
+                       JOIN topics t ON t.id=q.topic_id AND t.is_active
+                       JOIN user_topic_subscriptions u ON u.topic_id=t.id AND u.user_id=%s
+                       WHERE l.score<=2""",(user_id,user_id)
+                ).fetchone()
+                return {"topics": topics, "summary": summary, "recent": recent,
+                        "activity":activity,"daily_goal":goal["daily_goal"] if goal else 5,
+                        "weak_questions":weak["count"]}
         except psycopg.Error as exc:
             raise StorageError("Learning overview unavailable") from exc
 
@@ -174,3 +198,13 @@ class BrowserStore:
                     )
             except psycopg.Error as exc:
                 raise StorageError("Subscription update unavailable") from exc
+
+
+    def set_goal(self,user_id: int,goal: int) -> None:
+        try:
+            with self.store._connect() as conn:
+                conn.execute("""INSERT INTO web_learning_preferences(user_id,daily_goal)
+                    VALUES (%s,%s) ON CONFLICT(user_id) DO UPDATE SET daily_goal=EXCLUDED.daily_goal""",
+                    (user_id,goal))
+        except psycopg.Error as exc:
+            raise StorageError("Learning preferences unavailable") from exc
