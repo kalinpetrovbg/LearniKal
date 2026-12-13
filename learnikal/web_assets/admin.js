@@ -48,7 +48,7 @@ async function load(){
   }
   $("admin-page-number").textContent="Records "+(rows.length?offset+1:0)+"–"+(offset+rows.length);
   $("admin-prev").disabled=!previous.length;$("admin-next").disabled=nextOffset==null;
-  if(selected==="users"){$("notice-state").textContent=p.unsent_notices+" unsent registration notifications";$("retry-notices").hidden=!p.unsent_notices}
+  if(selected==="users"){$("notice-state").textContent=(p.mail_available?"Email delivery configured. ":"Email delivery is not configured. ")+p.unsent_notices+" unsent registration notifications";$("retry-notices").hidden=!p.unsent_notices||!p.mail_available}
  }catch(e){if(current===epoch)message(e.message)}
 }
 function closeEditor(){editing=null;$("admin-editor").hidden=true;$("editor-fields").replaceChildren()}

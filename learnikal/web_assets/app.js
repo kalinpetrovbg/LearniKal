@@ -21,7 +21,7 @@ function navigate(path) {
 }
 function showLanding() {
   generation++;
-  dashboard.hidden = true; $("pending-panel").hidden=true; $("admin-link").hidden=true; landing.hidden = false; stats.hidden = false;
+  dashboard.hidden = true; $("pending-panel").hidden=true; $("admin-link").hidden=true; $("profile-link").hidden=true; $("logout").hidden=true; $("features-link").hidden=false; landing.hidden = false; stats.hidden = false;
   clearLearning(); resetLesson(); accountId = null; lastDashboard=null; lastLearning=null;
   $("welcome").textContent = "Welcome"; $("account-name").textContent = "";
   if (location.pathname === "/app") navigate("/login");
@@ -40,7 +40,7 @@ async function request(path, data) {
 function showDashboard(data) {
   lastDashboard=data;
   if (accountId !== data.user.id) { resetLesson(); accountId = data.user.id; }
-  landing.hidden = true; stats.hidden = true; dashboard.hidden = false; $("pending-panel").hidden=true; $("admin-link").hidden=!data.admin;
+  landing.hidden = true; stats.hidden = true; dashboard.hidden = false; $("pending-panel").hidden=true; $("admin-link").hidden=!data.admin; $("profile-link").hidden=false; $("logout").hidden=false; $("features-link").hidden=true;
   if (location.pathname !== "/app") history.replaceState({}, "", "/app");
   $("welcome").textContent = tr("Welcome, ") + data.user.first_name;
   $("account-name").textContent = "@" + data.user.username;
@@ -66,7 +66,6 @@ function clearLearning() {
   for (const id of ["metric-topics", "metric-answers", "metric-questions", "metric-score"]) $(id).textContent = "—";
   $("dashboard-message").textContent = "";
   for(const id of ["activity-chart","topic-chart","recommendations"]) $(id).replaceChildren();
-  $("email-address").textContent=""; $("email-state").textContent=""; $("verify-email").hidden=true;
   $("goal-count").textContent="—"; $("goal-meter").value=0; $("goal-message").textContent=""; $("review-count").textContent="";
 }
 function empty(list, text) {
@@ -200,16 +199,16 @@ async function refreshSession() {
     if (generation !== epoch) return false;
     if(response.ok && ["pending","blocked"].includes(payload.access)){
       clearLearning();resetLesson();accountId=null;lastDashboard=null;lastLearning=null;
-      landing.hidden=true;dashboard.hidden=true;stats.hidden=true;$("admin-link").hidden=true;
+      landing.hidden=true;dashboard.hidden=true;stats.hidden=true;$("admin-link").hidden=true;$("profile-link").hidden=true;$("logout").hidden=false;$("features-link").hidden=true;
       $("pending-panel").hidden=false;
       $("pending-title").textContent=tr(payload.access==="blocked"?"Account blocked":"Account awaiting approval");
-      $("pending-state").textContent=tr(payload.access==="blocked"?"Contact the administrator.":payload.verified?"Email verified. Wait for administrator approval.":payload.mail_available?"Verify your email, then wait for administrator approval.":"Email delivery is not configured. Contact the administrator.");
+      $("pending-state").textContent=tr(payload.access==="blocked"?"Contact the administrator.":payload.verified?"Email verified. Wait for administrator approval.":payload.mail_available?"Verify your email, then wait for administrator approval.":"Email verification is temporarily unavailable. Contact the administrator.");
       $("pending-verify").hidden=payload.verified||!payload.mail_available||payload.access==="blocked";
       $("pending-message").textContent="";
       return true;
     }
     if (response.ok && payload.user && Array.isArray(payload.subscriptions)) {
-      clearLearning(); showDashboard(payload); await Promise.all([loadLearning(epoch),loadEmailStatus(epoch)]); return true;
+      clearLearning(); showDashboard(payload); await loadLearning(epoch); return true;
     }
     showLanding();
     if (response.status !== 401) message.textContent = "Account service is temporarily unavailable.";
@@ -217,7 +216,6 @@ async function refreshSession() {
   return false;
 }
 $("pending-refresh").addEventListener("click",refreshSession);
-$("pending-logout").addEventListener("click",()=>$("logout").click());
 $("pending-verify").addEventListener("click",async()=>{
   const epoch=generation,button=$("pending-verify");button.disabled=true;
   try{
@@ -225,28 +223,7 @@ $("pending-verify").addEventListener("click",async()=>{
     if(epoch!==generation)return;
     if(!response.ok)throw Error(payload.detail||"Request failed. Please try again.");
     $("pending-message").textContent=tr("If needed, a verification link will be sent. Check your inbox.");
-  }catch(e){if(epoch===generation)$("pending-message").textContent=tr(e.message)}
-  finally{button.disabled=false}
-});
-async function loadEmailStatus(epoch){
-  try{
-    const {response,payload}=await request("/web/account/email");
-    if(epoch!==generation||dashboard.hidden)return;
-    if(!response.ok)throw Error();
-    $("email-address").textContent=payload.email;
-    $("email-state").textContent=tr(payload.verified?"Email verified":payload.available?"Email not verified":"Email delivery is not configured.");
-    $("verify-email").hidden=payload.verified||!payload.available;
-  }catch(_){if(epoch===generation&&!dashboard.hidden)$("email-state").textContent=tr("Email status unavailable.")}
-}
-$("verify-email").addEventListener("click",async()=>{
-  const epoch=generation,button=$("verify-email");button.disabled=true;
-  try{
-    const {response,payload}=await request("/web/account/verify/request",{language:portalLanguage});
-    if(epoch!==generation||dashboard.hidden)return;
-    if(response.status===401){showLanding();return}
-    if(!response.ok)throw Error(payload.detail||"Request failed. Please try again.");
-    $("email-state").textContent=tr("If needed, a verification link will be sent. Check your inbox.");
-  }catch(e){if(epoch===generation)$("email-state").textContent=tr(e.message)}
+  }catch(e){if(epoch===generation)$("pending-message").textContent=tr("Unable to send verification link. Try again later.")}
   finally{button.disabled=false}
 });
 async function submit(form, endpoint, data) {
@@ -402,7 +379,7 @@ $("logout").addEventListener("click", async () => {
     if (!response.ok) throw new Error("logout failed");
     $("dashboard-message").textContent = "";
     showLanding(); navigate("/login"); $("login-form").reset();
-  } catch (_) { $("dashboard-message").textContent = "Sign out failed. Please try again."; }
+  } catch (_) { $(dashboard.hidden?"pending-message":"dashboard-message").textContent = tr("Sign out failed. Please try again."); }
   finally { button.disabled = false; }
 });
 window.addEventListener("popstate", () => { showMode(modeFromPath()); refreshSession(); });

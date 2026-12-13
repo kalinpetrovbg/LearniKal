@@ -27,6 +27,9 @@ class BrowserStore:
         if action == "register":
             limits = [("register:global", 60, 3600),
                       ("register:ip:" + digest(ip).hex(), 5, 3600)]
+        elif action == "password_change":
+            limits=[("password_change:ip:"+digest(ip).hex(),15,600),
+                    ("password_change:account:"+digest(identifier).hex(),5,600)]
         elif action in ("reset_request","verify_request","reset_consume","verify_consume"):
             sending=action.endswith("_request")
             limits=[(action+":global",60,3600),
@@ -124,6 +127,33 @@ class BrowserStore:
                 conn.execute("DELETE FROM web_sessions WHERE token_digest = %s", (digest(token),))
         except psycopg.Error as exc:
             raise StorageError("Browser session unavailable") from exc
+
+    def change_password(self,user_id,token,current,new):
+        if not token:
+            return False
+        try:
+            with self.store._connect() as conn:
+                user=conn.execute("SELECT id,password_hash,updated_at FROM users WHERE id=%s FOR UPDATE",
+                                  (user_id,)).fetchone()
+                if not user or not conn.execute("""SELECT 1 FROM web_sessions WHERE token_digest=%s
+                        AND user_id=%s AND user_version=%s AND expires_at>now()""",
+                        (digest(token),user_id,user["updated_at"])).fetchone():
+                    return False
+                if Accounts._status(conn,user_id)["state"]!="approved":
+                    return False
+                try:
+                    valid=PASSWORD_HASHER.verify(user["password_hash"],current)
+                except (VerificationError,InvalidHashError):
+                    valid=False
+                if not valid:
+                    return False
+                conn.execute("UPDATE users SET password_hash=%s WHERE id=%s",
+                             (PASSWORD_HASHER.hash(new),user_id))
+                conn.execute("DELETE FROM web_sessions WHERE user_id=%s",(user_id,))
+                conn.execute("DELETE FROM web_account_tokens WHERE user_id=%s",(user_id,))
+                return True
+        except psycopg.Error as exc:
+            raise StorageError("Password change unavailable") from exc
 
     def access_status(self,user_id):
         return Accounts(self.store).status(user_id)

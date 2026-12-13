@@ -305,6 +305,33 @@ def tutor(attempt_id: UUID, payload: dict = Depends(json_body),
     return Lessons(store.store).tutor(user_id,attempt_id,payload["mode"],payload["language"],payload["text"],payload["context"])
 
 
+@router.get("/account/profile")
+def profile(user_id: int = Depends(current_user_id),
+            store: BrowserStore = Depends(get_browser_store)):
+    access=store.access_status(user_id)
+    return {k:access[k] for k in ("username","first_name","last_name","email","verified","admin")} | {
+        "verification_available":recovery.mail_enabled() and not access["verified"]}
+
+
+@router.post("/account/password")
+def change_password(request: Request, payload: dict = Depends(json_body),
+                    user_id: int = Depends(current_user_id),
+                    store: BrowserStore = Depends(get_browser_store)):
+    if set(payload)!={"current_password","new_password"}:
+        raise HTTPException(400,"Check the supplied fields.")
+    current=text_field(payload,"current_password",200)
+    new=text_field(payload,"new_password",200)
+    if len(new)<12 or new!=new.strip() or new==current:
+        raise HTTPException(400,"Choose a different password of at least 12 characters without leading or trailing spaces.")
+    limit(store,"password_change",request,str(user_id))
+    if not store.change_password(user_id,token_from(request),current,new):
+        raise HTTPException(401,"Current password is incorrect or session expired.")
+    name,secure=cookie_settings()
+    response=JSONResponse({"ok":True})
+    response.delete_cookie(name,path="/",secure=secure,httponly=True,samesite="strict")
+    return response
+
+
 @router.get("/account/email")
 def email_status(user_id: int = Depends(authenticated_user_id),
                  store: BrowserStore = Depends(get_browser_store)):
@@ -408,7 +435,7 @@ def install_browser(app: FastAPI) -> None:
     app.include_router(router)
     class PortalAssets(StaticFiles):
         async def get_response(self,path,scope):
-            if path not in {"logo.svg","style.css","app.js","preferences.js","account.js"}:
+            if path not in {"logo.svg","style.css","app.js","preferences.js","account.js","profile.js"}:
                 return JSONResponse({"detail":"Not found"},status_code=404)
             return await super().get_response(path,scope)
 
@@ -433,6 +460,10 @@ def install_browser(app: FastAPI) -> None:
     @app.get("/app", include_in_schema=False)
     def portal():
         return portal_file("index.html")
+
+    @app.get("/profile",include_in_schema=False)
+    def profile_portal(user_id: int = Depends(current_user_id)):
+        return portal_file("profile.html")
 
     @app.get("/admin",include_in_schema=False)
     def admin_portal(actor: int = Depends(administrator)):

@@ -350,3 +350,29 @@ class BrowserPostgresTests(unittest.TestCase):
         self.assertIsNone(self.browser.session_user_id(learner_token))
         self.client.post("/web/login",headers=self.origin,json={"identifier":"learner","password":"long test password 123"})
         self.assertEqual(self.client.get("/web/learning").status_code,403)
+
+
+    def test_profile_is_session_owned_and_password_change_revokes_sessions(self):
+        self.assertEqual(self.client.get("/profile").status_code,401)
+        self.assertEqual(self.client.get("/web/account/profile").status_code,401)
+        old=self.signup("alice")
+        uid=self.browser.session_user_id(old)
+        other=self.browser.login("alice","long test password 123")
+        profile=self.client.get("/web/account/profile?user_id=999").json()
+        self.assertEqual(profile["email"],"alice@example.com")
+        self.assertNotIn("password_hash",profile)
+        self.assertEqual(self.client.get("/profile").status_code,200)
+        body={"current_password":"wrong","new_password":"different password 123"}
+        self.assertEqual(self.client.post("/web/account/password",headers=self.origin,json=body).status_code,401)
+        self.assertEqual(self.browser.session_user_id(old),uid)
+        body["current_password"]="long test password 123"
+        self.assertEqual(self.client.post("/web/account/password",json=body).status_code,403)
+        self.assertEqual(self.client.post("/web/account/password",headers=self.origin,json=body|{"user_id":999}).status_code,400)
+        self.assertEqual(self.client.post("/web/account/password",headers=self.origin,json=body).status_code,200)
+        self.assertIsNone(self.browser.session_user_id(old))
+        self.assertIsNone(self.browser.session_user_id(other))
+        self.assertEqual(self.client.post("/web/login",headers=self.origin,json={"identifier":"alice","password":"different password 123"}).status_code,200)
+        self.assertEqual(self.client.get("/web/account/profile").json()["username"],"alice")
+        self.signup("pending",approve=False)
+        self.assertEqual(self.client.get("/profile").status_code,403)
+        self.assertEqual(self.client.get("/web/account/profile").status_code,403)
