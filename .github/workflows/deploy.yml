@@ -62,15 +62,9 @@ jobs:
             git checkout main
             git pull --ff-only origin main
             .venv/bin/python -m pip install -r requirements.txt
-            sudo -u postgres .venv/bin/python deploy/migrate-topics.py
-            sudo -u postgres .venv/bin/python deploy/migrate-subtopics.py
-            sudo -u postgres .venv/bin/python deploy/migrate-instructions.py
-            sudo -u postgres .venv/bin/python deploy/migrate-answers.py
-            sudo -u postgres .venv/bin/python deploy/migrate-questions.py
-            sudo -u postgres .venv/bin/python deploy/migrate-user-topic-subscriptions.py
+            # This existing production database has completed legacy catalog imports.
+            # Never rerun historical content migrations or reseed admin-managed records.
             sudo -u postgres .venv/bin/python deploy/migrate-web-auth.py
-            sudo -u postgres .venv/bin/python deploy/import-python-questions.py --apply
-            sudo -u postgres .venv/bin/python deploy/import-topic-questions.py --apply
             sudo systemctl restart learnikal
             sudo systemctl status learnikal --no-pager
             healthy=0
@@ -91,4 +85,3 @@ jobs:
             for path in docs redoc openapi.json; do
               test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/$path)" = 404
             done
-            sudo -u postgres .venv/bin/python deploy/drop-obsolete-learning-tables.py

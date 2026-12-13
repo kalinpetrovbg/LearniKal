@@ -211,8 +211,8 @@ def admin_resource(resource: str, offset: Annotated[int, Query(ge=0,le=1000000)]
 
 
 @router.post("/admin/resources/{resource}/{action}")
-def admin_mutation(resource: str,action: str,payload: dict = Depends(json_body),
-                   actor: int = Depends(administrator),
+def admin_mutation(resource: str,action: str,actor: int = Depends(administrator),
+                   payload: dict = Depends(json_body),
                    store: BrowserStore = Depends(get_browser_store)):
     return Admin(store.store).mutate(actor,resource,action,payload)
 
@@ -406,7 +406,13 @@ def logout(request: Request, _payload: dict = Depends(json_body),
 
 def install_browser(app: FastAPI) -> None:
     app.include_router(router)
-    app.mount("/portal-assets", StaticFiles(directory=ASSETS), name="portal-assets")
+    class PortalAssets(StaticFiles):
+        async def get_response(self,path,scope):
+            if path not in {"logo.svg","style.css","app.js","preferences.js","account.js"}:
+                return JSONResponse({"detail":"Not found"},status_code=404)
+            return await super().get_response(path,scope)
+
+    app.mount("/portal-assets", PortalAssets(directory=ASSETS), name="portal-assets")
 
     @app.middleware("http")
     async def browser_headers(request: Request, call_next):
@@ -431,6 +437,11 @@ def install_browser(app: FastAPI) -> None:
     @app.get("/admin",include_in_schema=False)
     def admin_portal(actor: int = Depends(administrator)):
         return portal_file("admin.html")
+
+    @app.get("/admin-assets/admin.js",include_in_schema=False)
+    def admin_script(actor: int = Depends(administrator)):
+        return FileResponse(ASSETS / "admin.js",media_type="application/javascript",
+                            headers={"Cache-Control":"no-store"})
 
     @app.get("/forgot-password",include_in_schema=False)
     @app.get("/reset-password",include_in_schema=False)

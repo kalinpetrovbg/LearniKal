@@ -59,8 +59,10 @@ class Admin:
             raise StorageError("Administrative listing unavailable") from exc
 
     def mutate(self,actor,resource,action,payload):
-        if not isinstance(payload,dict):
-            raise HTTPException(400,"Invalid request.")
+        allowed = {k:{"create","update","delete"} for k in CATALOG} | {
+            "users":{"create","update","delete"},"subscriptions":{"create","delete"},"answers":{"create"}}
+        if resource not in allowed or action not in allowed[resource] or not isinstance(payload,dict):
+            raise HTTPException(400,"Unsupported administrative operation.")
         # Audit records indicate an authorized attempt, not a confirmed successful mutation.
         target=payload.get("id",payload.get("user_id","new"))
         if type(target) is not int:

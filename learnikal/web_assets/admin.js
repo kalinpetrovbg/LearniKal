@@ -53,7 +53,7 @@ async function load(){
 }
 function closeEditor(){editing=null;$("admin-editor").hidden=true;$("editor-fields").replaceChildren()}
 function editor(record=null){
- if(writing)return;editing={resource,record};
+ if(writing)return;editing={resource,record};$("admin-form").querySelector("button[type=submit]").hidden=false;
  $("editor-title").textContent=(record?"Edit ":"Add ")+F[resource].title;
  const fields=$("editor-fields");fields.replaceChildren();
  for(const [name,type,option] of F[resource].fields){
@@ -71,7 +71,7 @@ function editor(record=null){
  }
  $("admin-editor").hidden=false;$("admin-editor").scrollIntoView({block:"start"});
 }
-function details(record){closeEditor();$("editor-title").textContent="Answer details";const p=node("pre",JSON.stringify(record,null,2));$("editor-fields").append(p);$("admin-editor").hidden=false;$("admin-editor").scrollIntoView({block:"start"})}
+function details(record){closeEditor();$("admin-form").querySelector("button[type=submit]").hidden=true;$("editor-title").textContent="Answer details";const p=node("pre",JSON.stringify(record,null,2));$("editor-fields").append(p);$("admin-editor").hidden=false;$("admin-editor").scrollIntoView({block:"start"})}
 async function mutate(selected,action,payload){
  if(writing)return;writing=true;message("");
  try{await request("/web/admin/resources/"+selected+"/"+action,payload);closeEditor();await load();message("Saved.")}
