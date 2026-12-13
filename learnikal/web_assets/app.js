@@ -4,7 +4,7 @@ const loginPanel = $("login-panel"), registerPanel = $("register-panel"), messag
 const landing = $("landing"), dashboard = $("dashboard"), stats = $("stats");
 let generation = 0;
 let busy = false;
-let lesson = null, lessonBusy = false, lessonEpoch = 0;
+let lesson = null, lessonBusy = false, lessonEpoch = 0, accountId = null;
 
 function modeFromPath() { return location.pathname === "/register" ? "register" : "login"; }
 function showMode(mode) {
@@ -21,7 +21,7 @@ function navigate(path) {
 function showLanding() {
   generation++;
   dashboard.hidden = true; landing.hidden = false; stats.hidden = false;
-  clearLearning(); resetLesson();
+  clearLearning(); resetLesson(); accountId = null;
   $("welcome").textContent = "Welcome"; $("account-name").textContent = "";
   if (location.pathname === "/app") navigate("/login");
 }
@@ -37,6 +37,7 @@ async function request(path, data) {
   return {response, payload};
 }
 function showDashboard(data) {
+  if (accountId !== data.user.id) { resetLesson(); accountId = data.user.id; }
   landing.hidden = true; stats.hidden = true; dashboard.hidden = false;
   if (location.pathname !== "/app") history.replaceState({}, "", "/app");
   $("welcome").textContent = "Welcome, " + data.user.first_name;
@@ -214,7 +215,9 @@ function showLesson(data) {
   lessonControls(false);
 }
 async function lessonRequest(path, payload) {
+  const epoch = lessonEpoch;
   const {response, payload: data} = await request(path, payload);
+  if (epoch !== lessonEpoch) throw new Error("Session changed.");
   if (response.status === 401) { showLanding(); throw new Error("Please sign in again."); }
   if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Learning request failed. Please try again.");
   return data;

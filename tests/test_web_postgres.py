@@ -178,3 +178,21 @@ class BrowserPostgresTests(unittest.TestCase):
             self.assertEqual(self.client.get("/web/learning").json()["summary"]["answer_count"],1)
             self.assertEqual(self.client.post("/web/lesson/"+second["attempt_id"]+"/skip",headers=self.origin,json={}).status_code,200)
             self.assertEqual(self.client.post(newpath,headers=self.origin,json={"text":"x"}).status_code,409)
+
+
+    def test_lesson_quota_prevents_provider_call(self):
+        token = self.signup("alice")
+        user_id = self.browser.session_user_id(token)
+        topic = self.store.create_topic(TopicInput(slug="python",name="Python"))
+        sub = self.store.create_subtopic(SubtopicInput(topic_id=topic.id,slug="lists",name="Lists"))
+        self.store.create_question(QuestionInput(topic_id=topic.id,subtopic_id=sub.id,text="Explain a list.",difficulty=2))
+        self.store.subscribe_topic(user_id,topic.id)
+        start = self.client.post("/web/lesson/start",headers=self.origin,json={}).json()
+        with self.store._connect() as conn:
+            conn.execute("INSERT INTO web_evaluation_quota(day,bucket,calls) VALUES ((now() AT TIME ZONE 'UTC')::date,'global',100)")
+        with patch("learnikal.evaluator.enabled",return_value=True), patch("learnikal.evaluator.evaluate") as call:
+            response = self.client.post("/web/lesson/"+start["attempt_id"]+"/evaluate",
+                                        headers=self.origin,json={"text":"Answer"})
+            self.assertEqual(response.status_code,429,response.text)
+            call.assert_not_called()
+        self.assertEqual(self.client.get("/web/learning").json()["summary"]["answer_count"],0)
