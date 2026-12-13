@@ -185,3 +185,12 @@ class EvaluatorTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_learning_portal_has_single_answer_field_and_optional_hint(self):
+        page = self.client.get('/app').text
+        self.assertEqual(page.count('<textarea'), 1)
+        self.assertIn('id="lesson-answer"', page)
+        self.assertIn('id="lesson-hint"', page)
+        self.assertIn('id="lesson-hint-panel" class="lesson-hint-panel" hidden', page)
+        self.assertNotIn('id="tutor-form"', page)
+        self.assertNotIn('id="tutor-panel"', page)
