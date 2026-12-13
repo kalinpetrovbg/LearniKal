@@ -7,8 +7,8 @@
   <meta name="theme-color" content="#f5f7fc">
   <title>LearniKal — Learn smarter. Grow faster.</title>
   <link rel="icon" href="/portal-assets/logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/portal-assets/style.css?v=2">
-  <script defer src="/portal-assets/app.js?v=2"></script>
+  <link rel="stylesheet" href="/portal-assets/style.css?v=3">
+  <script defer src="/portal-assets/app.js?v=3"></script>
 </head>
 <body>
   <header class="wrap header">
@@ -60,6 +60,24 @@
     </section>
     <section class="dashboard" id="dashboard" hidden aria-label="Your learning dashboard">
       <div class="dashboard-head"><div><p class="eyebrow">YOUR LEARNING SPACE</p><h1 id="welcome">Welcome</h1><p class="muted" id="account-name"></p></div><button id="logout" class="secondary">Sign out</button></div>
+      <section class="card lesson-card" aria-label="Learning session">
+        <div class="lesson-head"><div><p class="eyebrow">ADAPTIVE PRACTICE</p><h2>Ready to learn?</h2><p class="muted">Practice questions from your selected topics, at your current skill level.</p></div><button id="lesson-start" class="primary" type="button">Start learning →</button></div>
+        <div id="lesson-panel" hidden>
+          <p id="lesson-context" class="lesson-context"></p>
+          <h3 id="lesson-question" class="lesson-question"></h3>
+          <form id="lesson-form">
+            <label for="lesson-answer">Your answer</label>
+            <textarea id="lesson-answer" rows="7" maxlength="4000" required placeholder="Explain your reasoning in your own words."></textarea>
+            <p class="small" id="lesson-disclosure">AI evaluation sends the question and your answer to OpenAI. Do not include personal or confidential information. LearniKal stores ratings, not answer text or feedback. AI ratings can be wrong and cannot verify outside assistance.</p>
+            <div class="lesson-actions"><button class="primary" id="lesson-evaluate" type="submit">Evaluate answer</button><button class="secondary" id="lesson-skip" type="button">Skip question</button></div>
+          </form>
+          <div id="lesson-result" hidden aria-live="polite">
+            <h3>Evaluation</h3><div id="lesson-ratings" class="lesson-ratings"></div><p id="lesson-feedback" class="lesson-feedback"></p>
+            <button type="button" class="primary" id="lesson-next">Next question →</button>
+          </div>
+        </div>
+        <p id="lesson-message" class="message" role="status" aria-live="polite"></p>
+      </section>
       <div class="dashboard-stats" aria-label="All-time progress">
         <div class="card metric"><span>Selected topics</span><strong id="metric-topics">—</strong></div>
         <div class="card metric"><span>Rated answers</span><strong id="metric-answers">—</strong></div>
