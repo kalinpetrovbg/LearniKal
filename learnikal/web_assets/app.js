@@ -66,6 +66,7 @@ function clearLearning() {
   for (const id of ["metric-topics", "metric-answers", "metric-questions", "metric-score"]) $(id).textContent = "—";
   $("dashboard-message").textContent = "";
   for(const id of ["activity-chart","topic-chart","recommendations"]) $(id).replaceChildren();
+  $("email-address").textContent=""; $("email-state").textContent=""; $("verify-email").hidden=true;
   $("goal-count").textContent="—"; $("goal-meter").value=0; $("goal-message").textContent=""; $("review-count").textContent="";
 }
 function empty(list, text) {
@@ -198,13 +199,34 @@ async function refreshSession() {
     const {response, payload} = await request("/web/session");
     if (generation !== epoch) return false;
     if (response.ok && payload.user && Array.isArray(payload.subscriptions)) {
-      clearLearning(); showDashboard(payload); await loadLearning(epoch); return true;
+      clearLearning(); showDashboard(payload); await Promise.all([loadLearning(epoch),loadEmailStatus(epoch)]); return true;
     }
     showLanding();
     if (response.status !== 401) message.textContent = "Account service is temporarily unavailable.";
   } catch (_) { if (generation === epoch) { showLanding(); message.textContent = "Unable to connect. Please try again."; } }
   return false;
 }
+async function loadEmailStatus(epoch){
+  try{
+    const {response,payload}=await request("/web/account/email");
+    if(epoch!==generation||dashboard.hidden)return;
+    if(!response.ok)throw Error();
+    $("email-address").textContent=payload.email;
+    $("email-state").textContent=tr(payload.verified?"Email verified":payload.available?"Email not verified":"Email delivery is not configured.");
+    $("verify-email").hidden=payload.verified||!payload.available;
+  }catch(_){if(epoch===generation&&!dashboard.hidden)$("email-state").textContent=tr("Email status unavailable.")}
+}
+$("verify-email").addEventListener("click",async()=>{
+  const epoch=generation,button=$("verify-email");button.disabled=true;
+  try{
+    const {response,payload}=await request("/web/account/verify/request",{language:portalLanguage});
+    if(epoch!==generation||dashboard.hidden)return;
+    if(response.status===401){showLanding();return}
+    if(!response.ok)throw Error(payload.detail||"Request failed. Please try again.");
+    $("email-state").textContent=tr("If needed, a verification link will be sent. Check your inbox.");
+  }catch(e){if(epoch===generation)$("email-state").textContent=tr(e.message)}
+  finally{button.disabled=false}
+});
 async function submit(form, endpoint, data) {
   const button = form.querySelector("button");
   button.disabled = true; message.textContent = "";

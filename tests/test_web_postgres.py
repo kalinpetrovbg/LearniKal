@@ -235,3 +235,59 @@ class BrowserPostgresTests(unittest.TestCase):
             self.signup("bob")
             self.assertEqual(self.client.post(path+"/tutor",headers=self.origin,json=body).status_code,404)
             self.assertEqual(self.client.get("/web/learning").json()["daily_goal"],5)
+
+
+    def test_verified_email_recovery_is_single_use_and_revokes_sessions(self):
+        token=self.signup("alice")
+        uid=self.browser.session_user_id(token)
+        self.assertFalse(self.client.get("/web/account/email").json()["verified"])
+        def post(path,body):
+            return self.client.post("/web/account/"+path,headers=self.origin,json=body)
+        with patch("learnikal.recovery.mail_enabled",return_value=True),patch("learnikal.recovery.send_account_email") as send:
+            # Unknown or unverified addresses have identical successful responses.
+            self.assertEqual(post("reset/request",{"email":"alice@example.com"}).json(),{"ok":True})
+            self.assertEqual(post("reset/request",{"email":"absent@example.com"}).json(),{"ok":True})
+            send.assert_not_called()
+            self.assertEqual(post("verify/request",{"language":"bg"}).status_code,200)
+            verify=send.call_args.args[2]
+            self.assertEqual(post("reset/confirm",{"token":verify,"password":"brand new password 123"}).status_code,400)
+            self.assertEqual(post("verify/confirm",{"token":verify}).status_code,200)
+            self.assertEqual(post("verify/confirm",{"token":verify}).status_code,400)
+            self.assertTrue(self.client.get("/web/account/email").json()["verified"])
+            self.assertEqual(post("reset/request",{"email":"alice@example.com"}).status_code,200)
+            reset=send.call_args.args[2]
+            with self.store._connect() as conn:
+                row=conn.execute("SELECT digest FROM web_account_tokens WHERE purpose='reset'").fetchone()
+                self.assertEqual(bytes(row["digest"]),__import__("hashlib").sha256(reset.encode()).digest())
+            self.assertEqual(post("reset/confirm",{"token":reset,"password":"brand new password 123"}).status_code,200)
+            self.assertIsNone(self.browser.session_user_id(token))
+            self.assertEqual(post("reset/confirm",{"token":reset,"password":"another new password 123"}).status_code,400)
+            self.assertEqual(self.client.post("/web/login",headers=self.origin,json={"identifier":"alice","password":"long test password 123"}).status_code,401)
+            self.assertEqual(self.client.post("/web/login",headers=self.origin,json={"identifier":"alice","password":"brand new password 123"}).status_code,200)
+            self.assertTrue(self.client.get("/web/account/email").json()["verified"])
+
+    def test_account_recovery_disabled_without_mail(self):
+        with patch("learnikal.recovery.mail_enabled",return_value=False):
+            response=self.client.post("/web/account/reset/request",headers=self.origin,json={"email":"alice@example.com"})
+            self.assertEqual(response.status_code,503)
+        self.assertEqual(self.client.get("/forgot-password").status_code,200)
+        self.assertEqual(self.client.get("/reset-password").status_code,200)
+        self.assertEqual(self.client.get("/verify-email").status_code,200)
+
+
+    def test_expired_or_stale_account_tokens_cannot_be_consumed(self):
+        token=self.signup("alice")
+        uid=self.browser.session_user_id(token)
+        from learnikal.recovery import Recovery
+        r=Recovery(self.store)
+        _,verify=r.request_verify(uid)
+        self.assertTrue(r.consume(verify,"verify"))
+        _,reset=r.request_reset("alice@example.com")
+        with self.store._connect() as conn:
+            conn.execute("UPDATE web_account_tokens SET expires_at=now()-interval '1 second'")
+        self.assertFalse(r.consume(reset,"reset","long new password 456"))
+        _,reset=r.request_reset("alice@example.com")
+        self.store.update_user(uid,UserUpdate(email="changed@example.com"))
+        self.assertFalse(r.consume(reset,"reset","long new password 456"))
+        self.assertIsNone(r.request_reset("changed@example.com"))
+        self.assertFalse(r.status(uid)["verified"])

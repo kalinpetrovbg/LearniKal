@@ -49,3 +49,20 @@ ALTER TABLE web_learning_attempts ADD COLUMN IF NOT EXISTS help_count integer NO
 ALTER TABLE web_learning_attempts ADD COLUMN IF NOT EXISTS tutor_calls integer NOT NULL DEFAULT 0;
 ALTER TABLE web_learning_attempts ADD COLUMN IF NOT EXISTS tutor_lease uuid;
 ALTER TABLE web_learning_attempts ADD COLUMN IF NOT EXISTS tutor_lease_until timestamptz;
+
+-- Email ownership and short-lived single-use recovery tokens.
+CREATE TABLE IF NOT EXISTS web_verified_emails (
+    user_id integer PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    email text NOT NULL,
+    verified_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS web_account_tokens (
+    digest bytea PRIMARY KEY CHECK(octet_length(digest)=32),
+    user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    email text NOT NULL,
+    user_version timestamptz NOT NULL,
+    purpose text NOT NULL CHECK(purpose IN ('verify','reset')),
+    expires_at timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS web_account_tokens_expiry ON web_account_tokens(expires_at);
+CREATE INDEX IF NOT EXISTS web_account_tokens_user ON web_account_tokens(user_id);

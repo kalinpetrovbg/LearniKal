@@ -10,7 +10,7 @@ Open [LearniKal.com](https://learnikal.com/) for the public home page, registrat
 
 The browser uses separate same-origin /web/register, /web/login, /web/session and /web/logout routes. Passwords use the existing Argon2id hasher; registration requires at least 12 characters. Sessions are opaque random tokens stored only as SHA-256 digests in PostgreSQL, expire after 12 hours, are revoked on logout and invalidated by a profile update. HTTPS cookies are Secure, HttpOnly and SameSite=Strict. Browser mutations require an exact Origin and JSON body, and authentication attempts are rate-limited in PostgreSQL. No API key is sent to the browser. The browser dashboard uses only the authenticated user ID.
 
-This beta supports account creation, sign-in, a personal dashboard, topic selection and recorded progress. GET /web/learning returns the authenticated user's active catalog, subscription state, all-time rating aggregates and 20 most recent rated answers. POST /web/topics/{topic_id} accepts only a boolean subscribed field and adds or removes the current user's subscription without deleting answer history. Browser learning sessions reuse QuestionSelectionService and the existing ratings table. Email ownership verification and password recovery are not implemented yet. Email addresses must not be trusted as verified identities. Public sign-up is rate-limited; review abuse protection and verification before promoting the service broadly.
+This beta supports account creation, sign-in, a personal dashboard, topic selection and recorded progress. GET /web/learning returns the authenticated user's active catalog, subscription state, all-time rating aggregates and 20 most recent rated answers. POST /web/topics/{topic_id} accepts only a boolean subscribed field and adds or removes the current user's subscription without deleting answer history. Browser learning sessions reuse QuestionSelectionService and the existing ratings table. Email ownership verification and password recovery require configured SMTP delivery; see Account email verification and password recovery below. Email addresses must not be trusted as verified identities. Public sign-up is rate-limited; review abuse protection and verification before promoting the service broadly.
 
 Deployment runs the dedicated idempotent deploy/migrate-web-auth.py migration to create web_sessions and web_auth_limits. No new secret is required. LEARNIKAL_WEB_ORIGIN defaults to https://learnikal.com; for local HTTP development set it explicitly to http://localhost:8000 (use that exact URL). The dependency-free HTML/CSS/JavaScript frontend is served by FastAPI, so EC2 needs no Node.js build step.
 
@@ -185,3 +185,18 @@ Because `main` deploys automatically, changes should be tested before they are p
 The portal adds a persistent browser light/dark theme and English/Bulgarian interface and AI response preference. Catalog questions keep their original text; the tutor can translate on demand. Per-account daily goals (1–10), 14-day activity (UTC), topic score charts and recommendations use actual answer records. Review mode repeats subscribed active questions whose latest score is 0–2, without changing the existing adaptive selector. An unfinished attempt resumes first.
 
 The AI tutor offers hints and follow-up questions before grading; after grading it can explain with examples, generate practical exercises and review submitted code (no execution or separate numeric grade). Chat and exercise text are temporary browser memory; no text is saved by LearniKal. Pre-grade hints and follow-ups lower the maximum independence rating to 3. Tutor requests share the existing evaluation quota (10 per user / 100 global per UTC day) and have a six-call limit per question; provider failure and retries consume quota. The model cannot verify actual outside assistance. The tutor uses the existing configured model and key, not another provider.
+
+
+### Account email verification and password recovery
+
+Recovery requires prior verification of the account email. Existing accounts are not implicitly verified. Signed-in users can request a verification link; verified email owners can request a password reset from the login screen. Verification links expire after 60 minutes and reset links after 15 minutes; only SHA-256 token digests are retained. The reset is atomic, single-use, and revokes existing browser sessions. Requests are origin-checked and rate-limited; reset requests do not reveal account existence or verification status. Email links carry tokens in URL fragments, not request paths.
+
+Email delivery is intentionally disabled until the operator configures a trusted transactional SMTP service in the protected EC2 environment file:
+
+- LEARNIKAL_MAIL_ENABLED=true
+- LEARNIKAL_SMTP_HOST
+- LEARNIKAL_SMTP_PORT=587 (STARTTLS) or 465 (implicit TLS)
+- LEARNIKAL_SMTP_FROM (verified sender email)
+- LEARNIKAL_SMTP_USER and LEARNIKAL_SMTP_PASSWORD (if authentication required)
+
+Use a sender/domain approved by the provider. Restart the service after configuration and test real delivery and recovery with a disposable account. SMTP delivery errors are logged without message content or tokens. The browser does not claim delivery, only that a link will be sent if eligible. Tests mock email delivery.

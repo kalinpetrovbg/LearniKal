@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f5f7fc"><title>LearniKal — Account recovery</title>
+<link rel="icon" href="/portal-assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/portal-assets/style.css?v=5">
+<script defer src="/portal-assets/preferences.js?v=5"></script><script defer src="/portal-assets/account.js?v=5"></script></head>
+<body><header class="wrap header"><a class="brand" href="/"><img src="/portal-assets/logo.svg" alt="" width="42" height="42"><span>Learni<span>Kal</span></span></a>
+<nav><label class="sr-only" for="language">Language</label><select id="language" aria-label="Language"><option value="en">EN</option><option value="bg">БГ</option></select>
+<button id="theme-toggle" class="secondary compact" type="button" aria-pressed="false">Dark mode</button></nav></header>
+<main class="wrap account-page"><section class="card">
+<div id="forgot-panel" hidden><h2>Reset your password</h2><p class="muted">Enter the verified email associated with your account.</p>
+<form id="forgot-form"><label for="recovery-email">Email address</label><input id="recovery-email" type="email" autocomplete="email" maxlength="320" required>
+<button class="primary" type="submit">Send reset link</button></form></div>
+<div id="reset-panel" hidden><h2>Choose a new password</h2><p class="muted">Your existing sessions will be signed out.</p>
+<form id="reset-form"><label for="new-password">Password</label><input id="new-password" type="password" minlength="12" maxlength="200" autocomplete="new-password" required>
+<label for="confirm-new">Confirm password</label><input id="confirm-new" type="password" minlength="12" maxlength="200" autocomplete="new-password" required>
+<button class="primary" type="submit">Change password</button></form></div>
+<div id="verify-panel" hidden><h2>Verify your email</h2><p class="muted">Confirm ownership of your email address.</p>
+<button id="confirm-verify" class="primary" type="button">Verify email</button></div>
+<p class="message" id="account-message" role="status" aria-live="polite"></p>
+<p class="small"><a href="/login">Back to sign in</a></p>
+</section></main></body></html>
