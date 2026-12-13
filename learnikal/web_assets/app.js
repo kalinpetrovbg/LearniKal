@@ -5,7 +5,7 @@ const landing = $("landing"), dashboard = $("dashboard"), stats = $("stats");
 let generation = 0;
 let busy = false;
 let lesson = null, lessonBusy = false, lessonEpoch = 0, accountId = null;
-let lastDashboard=null,lastLearning=null,tutorContext=[],lastAnswer='',lastFeedback='',lessonGraded=false;
+let lastDashboard=null,lastLearning=null;
 
 function modeFromPath() { return location.pathname === "/register" ? "register" : "login"; }
 function showMode(mode) {
@@ -256,7 +256,7 @@ document.querySelectorAll(".tabs a,.switch").forEach(link => link.addEventListen
   event.preventDefault(); navigate(link.pathname);
 }));
 function resetLesson() {
-  lessonEpoch++; lesson = null; lessonBusy = false; resetTutor();
+  lessonEpoch++; lesson = null; lessonBusy = false; resetHint();
   $("lesson-panel").hidden = true; $("lesson-result").hidden = true;
   $("lesson-form").hidden = false; $("lesson-answer").value = "";
   $("lesson-question").textContent = ""; $("lesson-context").textContent = "";
@@ -266,15 +266,15 @@ function resetLesson() {
 }
 function lessonControls(disabled) {
   $("lesson-start").disabled = disabled; $("lesson-review").disabled=disabled;
-  for(const id of ["lesson-hint","tutor-translate","tutor-explain","tutor-exercise","tutor-ask","tutor-code"]) $(id).disabled=disabled||!lesson?.ai_enabled;
+  $("lesson-hint").disabled=disabled||!lesson?.ai_enabled;
   $("lesson-skip").disabled = disabled;
   $("lesson-next").disabled = disabled;
   $("lesson-evaluate").disabled = disabled || !lesson?.ai_enabled;
 }
 function showLesson(data) {
-  resetTutor(); lesson = data;
+  resetHint(); lesson = data;
   $("lesson-panel").hidden = false; $("lesson-result").hidden = true;
-  $("lesson-form").hidden = false; $("lesson-start").hidden = true; $("lesson-review").hidden=true; $("tutor-panel").hidden=!data.ai_enabled;
+  $("lesson-form").hidden = false; $("lesson-start").hidden = true; $("lesson-review").hidden=true; $("lesson-hint").hidden=!data.ai_enabled;
   $("lesson-answer").value = "";
   renderLessonContext();
   $("lesson-question").textContent = data.question.text;
@@ -330,47 +330,33 @@ $("lesson-form").addEventListener("submit", async event => {
       tile.append(n,t); ratings.append(tile);
     }
     $("lesson-feedback").textContent = data.feedback || "This result was already saved. Feedback is not retained.";
-    $("lesson-result").hidden = false; $("lesson-message").textContent = ""; lessonGraded=true;lastAnswer=text;lastFeedback=data.feedback||"";
-    $("lesson-start").hidden=false; $("lesson-review").hidden=false;for(const id of ["tutor-explain","tutor-exercise","tutor-code"]) $(id).hidden=false;
+    $("lesson-result").hidden = false; $("lesson-message").textContent = "";
+    $("lesson-start").hidden=false; $("lesson-review").hidden=false; resetHint();
     await refreshSession();
   } catch (e) {
     if (epoch === lessonEpoch && !dashboard.hidden) $("lesson-message").textContent = e.message;
   } finally { if (epoch === lessonEpoch) { lessonBusy = false; lessonControls(false); } }
 });
-function resetTutor(){
-  tutorContext=[];lastAnswer="";lastFeedback="";lessonGraded=false;
-  $("tutor-chat").replaceChildren();$("tutor-text").value="";$("tutor-message").textContent="";
-  $("tutor-panel").hidden=true;for(const id of ["tutor-explain","tutor-exercise","tutor-code"]) $(id).hidden=true;
+function resetHint(){
+  $("lesson-hint-panel").hidden=true;
+  $("lesson-hint-text").textContent="";
 }
-function chatLine(who,text){
-  const node=document.createElement("article"),name=document.createElement("strong"),p=document.createElement("p");
-  name.textContent=tr(who);p.textContent=text;node.append(name,p);$("tutor-chat").append(node);
-  $("tutor-chat").scrollTop=$("tutor-chat").scrollHeight;
-}
-async function askTutor(mode){
-  if(lessonBusy||!lesson?.ai_enabled)return;
-  const text=["ask","code_review"].includes(mode)?$("tutor-text").value.trim():"";
-  if(["ask","code_review"].includes(mode)&&!text)return;
-  const context=mode==="translate"?"":[lastAnswer&&"Learner answer: "+lastAnswer,lastFeedback&&"Feedback: "+lastFeedback,...tutorContext.slice(-4)].filter(Boolean).join("\n").slice(-2500);
-  lessonBusy=true;const epoch=lessonEpoch;lessonControls(true);$("tutor-message").textContent=tr("Thinking…");
+async function requestHint(){
+  if(lessonBusy||!lesson?.ai_enabled||$("lesson-form").hidden)return;
+  lessonBusy=true;const epoch=lessonEpoch;lessonControls(true);
+  $("lesson-message").textContent=tr("Thinking…");
   try{
-    const data=await lessonRequest("/web/lesson/"+lesson.attempt_id+"/tutor",{mode,language:portalLanguage,text,context});
+    const previous=$("lesson-hint-text").textContent;
+    const context=previous?("Previous hint: "+previous).slice(-2500):"";
+    const data=await lessonRequest("/web/lesson/"+lesson.attempt_id+"/tutor",{mode:"hint",language:portalLanguage,text:"",context});
     if(epoch!==lessonEpoch||dashboard.hidden)return;
-    const label={hint:"Get a hint",ask:"Ask tutor",explain:"Explain with examples",exercise:"Practical exercise",code_review:"Review my code",translate:"Translate question"}[mode];
-    chatLine("You",text||tr(label));chatLine("Tutor",data.reply);
-    tutorContext.push("Learner: "+(text||label),"Tutor: "+data.reply);if(tutorContext.length>8)tutorContext=tutorContext.slice(-8);
-    if(mode==="translate")$("lesson-question").textContent=data.reply;
-    if(text)$("tutor-text").value="";
-    $("tutor-message").textContent="";
-  }catch(e){if(epoch===lessonEpoch)$("tutor-message").textContent=e.message}
+    $("lesson-hint-text").textContent=data.reply;
+    $("lesson-hint-panel").hidden=false;
+    $("lesson-message").textContent="";
+  }catch(e){if(epoch===lessonEpoch)$("lesson-message").textContent=e.message}
   finally{if(epoch===lessonEpoch){lessonBusy=false;lessonControls(false)}}
 }
-$("lesson-hint").addEventListener("click",()=>askTutor("hint"));
-$("tutor-translate").addEventListener("click",()=>askTutor("translate"));
-$("tutor-explain").addEventListener("click",()=>askTutor("explain"));
-$("tutor-exercise").addEventListener("click",()=>askTutor("exercise"));
-$("tutor-code").addEventListener("click",()=>askTutor("code_review"));
-$("tutor-form").addEventListener("submit",event=>{event.preventDefault();askTutor("ask")});
+$("lesson-hint").addEventListener("click",requestHint);
 $("logout").addEventListener("click", async () => {
   const button = $("logout"); button.disabled = true;
   generation++; resetLesson();

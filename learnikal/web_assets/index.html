@@ -7,9 +7,9 @@
   <meta name="theme-color" content="#f5f7fc">
   <title>LearniKal — Learn smarter. Grow faster.</title>
   <link rel="icon" href="/portal-assets/logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/portal-assets/style.css?v=9">
+  <link rel="stylesheet" href="/portal-assets/style.css?v=10">
   <script defer src="/portal-assets/preferences.js?v=8"></script>
-  <script defer src="/portal-assets/app.js?v=8"></script>
+  <script defer src="/portal-assets/app.js?v=10"></script>
 </head>
 <body>
   <header class="wrap header">
@@ -77,6 +77,7 @@
         <div id="lesson-panel" hidden>
           <p id="lesson-context" class="lesson-context"></p>
           <h3 id="lesson-question" class="lesson-question"></h3>
+          <aside id="lesson-hint-panel" class="lesson-hint-panel" hidden aria-live="polite"><strong>Get a hint</strong><p id="lesson-hint-text"></p></aside>
           <form id="lesson-form">
             <label for="lesson-answer">Your answer</label>
             <textarea id="lesson-answer" rows="7" maxlength="4000" required placeholder="Explain your reasoning in your own words."></textarea>
@@ -87,14 +88,7 @@
             <h3>Evaluation</h3><div id="lesson-ratings" class="lesson-ratings"></div><p id="lesson-feedback" class="lesson-feedback"></p>
             <button type="button" class="primary" id="lesson-next">Next question →</button>
           </div>
-          <section id="tutor-panel" class="tutor-panel" hidden>
-            <h3>AI tutor</h3><p class="muted">Ask questions, get examples and practice code. Questions stay in the original language until translated. Code is reviewed, not executed. Messages and recent lesson context are sent to OpenAI. Do not enter private information.</p>
-            <div class="lesson-actions"><button id="tutor-translate" class="secondary compact" type="button">Translate question</button><button id="tutor-explain" class="secondary compact" type="button" hidden>Explain with examples</button><button id="tutor-exercise" class="secondary compact" type="button" hidden>Practical exercise</button></div>
-            <div id="tutor-chat" class="tutor-chat" role="log" aria-live="polite"></div>
-            <form id="tutor-form"><label for="tutor-text">Your question or code</label><textarea id="tutor-text" rows="4" maxlength="2500" placeholder="Ask a follow-up question…"></textarea>
-            <div class="lesson-actions"><button id="tutor-ask" class="primary" type="submit">Ask tutor</button><button id="tutor-code" class="secondary" type="button" hidden>Review my code</button></div></form>
-            <p class="message" id="tutor-message" role="status"></p>
-          </section>
+
         </div>
         <p id="lesson-message" class="message" role="status" aria-live="polite"></p>
       </section>

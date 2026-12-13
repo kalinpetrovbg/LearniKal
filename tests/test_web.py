@@ -79,6 +79,15 @@ class BrowserTests(unittest.TestCase):
             "email": username + "@example.com", "password": "a long password 123",
         })
 
+    def test_learning_portal_has_single_answer_field_and_optional_hint(self):
+        page = self.client.get('/app').text
+        self.assertEqual(page.count('<textarea'), 1)
+        self.assertIn('id="lesson-answer"', page)
+        self.assertIn('id="lesson-hint"', page)
+        self.assertIn('id="lesson-hint-panel" class="lesson-hint-panel" hidden', page)
+        self.assertNotIn('id="tutor-form"', page)
+        self.assertNotIn('id="tutor-panel"', page)
+
     def test_public_page_and_assets(self):
         for path in ("/", "/login", "/register", "/app"):
             response = self.client.get(path)
