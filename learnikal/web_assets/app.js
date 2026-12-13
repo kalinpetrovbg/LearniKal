@@ -150,11 +150,11 @@ function renderProgress(data){
   $("review-count").textContent=(data.weak_questions||0)+(portalLanguage==="bg"?" активни въпроса с последна оценка до 2.":" active questions with latest score of 2 or less.");
 }
 $("goal-form").addEventListener("submit",async event=>{
-  event.preventDefault();const epoch=generation,button=event.currentTarget.querySelector("button");
+  event.preventDefault();const epoch=generation,owner=accountId,button=event.currentTarget.querySelector("button");
   button.disabled=true;
   try{const {response}=await request("/web/preferences",{daily_goal:Number($("goal-value").value)});
     if(epoch!==generation)return;if(response.status===401){showLanding();return}
-    if(!response.ok)throw Error();await refreshSession();$("goal-message").textContent=tr("Goal saved.");
+    if(!response.ok)throw Error();await refreshSession();if(owner===accountId&&!dashboard.hidden)$("goal-message").textContent=tr("Goal saved.");
   }catch(_){if(epoch===generation)$("goal-message").textContent="Unable to save goal."}finally{button.disabled=false}
 });
 document.addEventListener("portal-language-change",()=>{
@@ -310,7 +310,7 @@ $("lesson-form").addEventListener("submit", async event => {
     }
     $("lesson-feedback").textContent = data.feedback || "This result was already saved. Feedback is not retained.";
     $("lesson-result").hidden = false; $("lesson-message").textContent = ""; lessonGraded=true;lastAnswer=text;lastFeedback=data.feedback||"";
-    $("lesson-review").hidden=false;for(const id of ["tutor-explain","tutor-exercise","tutor-code"]) $(id).hidden=false;
+    $("lesson-start").hidden=false; $("lesson-review").hidden=false;for(const id of ["tutor-explain","tutor-exercise","tutor-code"]) $(id).hidden=false;
     await refreshSession();
   } catch (e) {
     if (epoch === lessonEpoch && !dashboard.hidden) $("lesson-message").textContent = e.message;
@@ -330,7 +330,7 @@ async function askTutor(mode){
   if(lessonBusy||!lesson?.ai_enabled)return;
   const text=["ask","code_review"].includes(mode)?$("tutor-text").value.trim():"";
   if(["ask","code_review"].includes(mode)&&!text)return;
-  const context=[lastAnswer&&"Learner answer: "+lastAnswer,lastFeedback&&"Feedback: "+lastFeedback,...tutorContext.slice(-4)].filter(Boolean).join("\n").slice(-2500);
+  const context=mode==="translate"?"":[lastAnswer&&"Learner answer: "+lastAnswer,lastFeedback&&"Feedback: "+lastFeedback,...tutorContext.slice(-4)].filter(Boolean).join("\n").slice(-2500);
   lessonBusy=true;const epoch=lessonEpoch;lessonControls(true);$("tutor-message").textContent=tr("Thinking…");
   try{
     const data=await lessonRequest("/web/lesson/"+lesson.attempt_id+"/tutor",{mode,language:portalLanguage,text,context});
