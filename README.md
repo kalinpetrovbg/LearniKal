@@ -12,9 +12,9 @@ The browser uses separate same-origin /web/register, /web/login, /web/session an
 
 This beta supports account creation, sign-in and a read-only dashboard of existing subscriptions. Email ownership verification, password recovery, topic selection and browser-based learning sessions are not implemented yet. Email addresses must not be trusted as verified identities. Public sign-up is rate-limited; review abuse protection and verification before promoting the service broadly.
 
-Deployment creates web_sessions and web_auth_limits through the existing idempotent migration path. No new secret is required. LEARNIKAL_WEB_ORIGIN defaults to https://learnikal.com; for local HTTP development set it explicitly to http://localhost:8000 (use that exact URL). The dependency-free HTML/CSS/JavaScript frontend is served by FastAPI, so EC2 needs no Node.js build step.
+Deployment runs the dedicated idempotent deploy/migrate-web-auth.py migration to create web_sessions and web_auth_limits. No new secret is required. LEARNIKAL_WEB_ORIGIN defaults to https://learnikal.com; for local HTTP development set it explicitly to http://localhost:8000 (use that exact URL). The dependency-free HTML/CSS/JavaScript frontend is served by FastAPI, so EC2 needs no Node.js build step.
 
-Browser tests: python -m unittest discover -s tests -p test_web.py
+Browser tests: python -m unittest discover -s tests -p test_web.py. The optional test_web_postgres.py suite uses LEARNIKAL_TEST_DATABASE_URL to exercise actual PostgreSQL storage in an isolated random schema. GitHub Actions supplies a disposable PostgreSQL 16 service.
 
 ## API documentation
 

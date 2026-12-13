@@ -90,6 +90,10 @@ def text_field(payload: dict, key: str, maximum: int) -> str:
     value = payload.get(key)
     if not isinstance(value, str) or not 1 <= len(value) <= maximum or "\x00" in value:
         raise HTTPException(400, "Check the supplied fields.")
+    try:
+        value.encode("utf-8")
+    except UnicodeError:
+        raise HTTPException(400, "Check the supplied fields.") from None
     return value
 
 

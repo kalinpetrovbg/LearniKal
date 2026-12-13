@@ -1,7 +1,6 @@
 """Create topic subscriptions and preserve the existing learning user's catalog."""
 
 import os
-from pathlib import Path
 
 import psycopg
 
@@ -38,8 +37,6 @@ def migrate(conn, default_username=DEFAULT_USERNAME):
 def main():
     with psycopg.connect(DSN) as conn:
         count = migrate(conn)
-        # The existing deployment invokes this script with the database owner role.
-        conn.execute(Path(__file__).with_name("web-auth.sql").read_text(encoding="utf-8"))
     print(f"Verified user topic subscriptions: {count}")
 
 
