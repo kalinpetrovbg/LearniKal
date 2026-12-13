@@ -33,13 +33,17 @@ def send_account_email(recipient, purpose, token, origin, language):
              else ("Възстанови паролата си" if bg else "Reset your password"))
     body=(f"Отвори еднократната връзка:\n{url}\n\nАко не си поискал това, игнорирай съобщението."
           if bg else f"Open this single-use link:\n{url}\n\nIf you did not request this, ignore this message.")
+    return send_mail(recipient,"LearniKal — "+subject,body)
+
+
+def send_mail(recipient,subject,body):
     try:
-        if not mail_enabled():
-            return
+        if not mail_enabled() or not EMAIL.fullmatch(recipient):
+            return False
         msg=EmailMessage()
         msg["From"]=os.environ["LEARNIKAL_SMTP_FROM"]
         msg["To"]=recipient
-        msg["Subject"]="LearniKal — "+subject
+        msg["Subject"]=subject
         msg.set_content(body)
         host=os.environ["LEARNIKAL_SMTP_HOST"]
         port=int(os.getenv("LEARNIKAL_SMTP_PORT","587"))
@@ -54,8 +58,10 @@ def send_account_email(recipient, purpose, token, origin, language):
             if os.getenv("LEARNIKAL_SMTP_USER"):
                 smtp.login(os.environ["LEARNIKAL_SMTP_USER"],os.environ["LEARNIKAL_SMTP_PASSWORD"])
             smtp.send_message(msg,from_addr=os.environ["LEARNIKAL_SMTP_FROM"],to_addrs=[recipient])
+        return True
     except (OSError,smtplib.SMTPException,ValueError,KeyError):
         logger.warning("Account email delivery failed")
+        return False
 
 
 class Recovery:

@@ -41,6 +41,12 @@ class FakeBrowserStore:
     def session_user_id(self, token):
         return self.sessions.get(token)
 
+    def access_status(self,user_id):
+        return {'state':'approved','admin':False,'verified':True}
+
+    def notify_registrations(self,origin):
+        pass
+
     def dashboard(self, user_id):
         username, user = next((name, user) for name, user in self.users.items() if user[0] == user_id)
         return {"user": {"id": user_id, "username": username, "first_name": user[1]}, "subscriptions": []}
@@ -80,6 +86,10 @@ class BrowserTests(unittest.TestCase):
             self.assertIn("Content-Security-Policy", response.headers)
             self.assertIn("LearniKal", response.text)
         self.assertEqual(self.client.get("/portal-assets/app.js").status_code, 200)
+        for path in ("/docs","/redoc","/openapi.json","/docs/oauth2-redirect","/portal-assets/admin.html","/portal-assets/admin.js","/portal-assets/index.html"):
+            self.assertEqual(self.client.get(path).status_code,404)
+        self.assertEqual(self.client.get("/admin").status_code,401)
+        self.assertEqual(self.client.get("/admin-assets/admin.js").status_code,401)
 
     def test_registration_login_logout_and_revocation(self):
         self.assertEqual(self.client.get("/web/session").status_code, 401)

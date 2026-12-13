@@ -21,7 +21,7 @@ from .postgres import (
 )
 
 
-app = FastAPI(title="LearniKal API", version="0.9.0")
+app = FastAPI(title="LearniKal API", version="0.9.0", docs_url=None, redoc_url=None, openapi_url=None)
 
 
 def require_api_key(x_api_key: Annotated[str | None, Header()] = None) -> None:
