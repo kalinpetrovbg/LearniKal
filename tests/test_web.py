@@ -45,6 +45,12 @@ class FakeBrowserStore:
         username, user = next((name, user) for name, user in self.users.items() if user[0] == user_id)
         return {"user": {"id": user_id, "username": username, "first_name": user[1]}, "subscriptions": []}
 
+    def learning_overview(self, user_id):
+        return {"topics": [], "summary": {"answer_count": user_id}, "recent": []}
+
+    def set_subscription(self, user_id, topic_id, subscribed):
+        self.changed = (user_id, topic_id, subscribed)
+
     def logout(self, token):
         self.sessions.pop(token, None)
 
@@ -111,6 +117,18 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual(self.client.post("/web/login", headers=self.origin, json={"identifier":"a"*9000, "password":"x"}).status_code, 413)
         self.store.allowed = False
         self.assertEqual(self.client.post("/web/login", headers=self.origin, json=data).status_code, 429)
+
+    def test_learning_routes_are_authenticated_and_scoped(self):
+        self.assertEqual(self.client.get("/web/learning").status_code, 401)
+        self.assertEqual(self.client.post("/web/topics/1", headers=self.origin, json={"subscribed":True}).status_code, 401)
+        self.signup()
+        self.signup("bob")
+        self.assertEqual(self.client.get("/web/learning?user_id=1").json()["summary"]["answer_count"], 2)
+        self.assertEqual(self.client.post("/web/topics/3", json={"subscribed":True}).status_code, 403)
+        self.assertEqual(self.client.post("/web/topics/3", headers=self.origin, json={"subscribed":True,"user_id":1}).status_code, 400)
+        self.assertEqual(self.client.post("/web/topics/3", headers=self.origin, json={"subscribed":"true"}).status_code, 400)
+        self.assertEqual(self.client.post("/web/topics/3", headers=self.origin, json={"subscribed":True}).status_code, 200)
+        self.assertEqual(self.store.changed, (2, 3, True))
 
     def test_duplicate_and_password_policy(self):
         self.signup()

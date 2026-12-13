@@ -8,7 +8,7 @@ import psycopg
 from fastapi.testclient import TestClient
 
 from learnikal.api import app
-from learnikal.models import TopicInput, UserUpdate
+from learnikal.models import AnswerInput, TopicInput, UserUpdate
 from learnikal.postgres import PostgresStore
 from learnikal.web import get_browser_store
 from learnikal.web_auth import BrowserStore, digest
@@ -88,6 +88,35 @@ class BrowserPostgresTests(unittest.TestCase):
         with self.store._connect() as conn:
             conn.execute("UPDATE web_sessions SET expires_at=now()-interval '1 second' WHERE token_digest=%s", (digest(token),))
         self.assertEqual(self.client.get("/web/session").status_code, 401)
+
+    def test_catalog_subscriptions_history_and_ratings_are_private(self):
+        token_a = self.signup("alice")
+        user_a = self.browser.session_user_id(token_a)
+        topic = self.store.create_topic(TopicInput(slug="python", name="Python"))
+        hidden = self.store.create_topic(TopicInput(slug="hidden", name="Hidden", is_active=False))
+        self.assertEqual(self.client.get("/web/learning").json()["topics"][0]["subscribed"], False)
+        url = f"/web/topics/{topic.id}"
+        for _ in range(2):
+            self.assertEqual(self.client.post(url, headers=self.origin, json={"subscribed":True}).status_code, 200)
+        self.assertEqual(self.client.post(f"/web/topics/{hidden.id}", headers=self.origin, json={"subscribed":True}).status_code, 404)
+        self.store.create_answer(AnswerInput(user_id=user_a, topic_id=topic.id, score=4,
+            difficulty=2, independence_score=3, clarity_score=4, completeness_score=5))
+        overview = self.client.get("/web/learning").json()
+        self.assertEqual(len(overview["topics"]), 1)
+        self.assertTrue(overview["topics"][0]["subscribed"])
+        self.assertEqual(overview["summary"]["answer_count"], 1)
+        self.assertEqual(float(overview["summary"]["average_score"]), 4)
+        self.assertEqual(len(overview["recent"]), 1)
+        for _ in range(2):
+            self.assertEqual(self.client.post(url, headers=self.origin, json={"subscribed":False}).status_code, 200)
+        overview = self.client.get("/web/learning").json()
+        self.assertFalse(overview["topics"][0]["subscribed"])
+        self.assertEqual(overview["summary"]["answer_count"], 1)
+        self.signup("bob")
+        overview = self.client.get(f"/web/learning?user_id={user_a}").json()
+        self.assertEqual(overview["summary"]["answer_count"], 0)
+        self.assertEqual(overview["recent"], [])
+        self.assertFalse(overview["topics"][0]["subscribed"])
 
     def test_limits_and_duplicate_registration(self):
         self.signup("alice")

@@ -120,3 +120,57 @@ class BrowserStore:
 
     def dashboard(self, user_id: int):
         return self.store.dashboard(user_id=user_id)
+
+
+    def learning_overview(self, user_id: int) -> dict:
+        """Read catalog and real progress, always scoped to the session owner."""
+        try:
+            with self.store._connect() as conn:
+                topics = conn.execute(
+                    """SELECT t.id AS topic_id, t.name AS topic_name, t.slug,
+                              EXISTS (SELECT 1 FROM user_topic_subscriptions u
+                                      WHERE u.user_id = %s AND u.topic_id = t.id) AS subscribed,
+                              (SELECT COUNT(*) FROM subtopics s
+                               WHERE s.topic_id = t.id AND s.is_active) AS subtopic_count,
+                              (SELECT COUNT(*) FROM questions q JOIN subtopics s ON s.id = q.subtopic_id
+                               WHERE q.topic_id = t.id AND q.is_active AND s.is_active) AS question_count
+                       FROM topics t WHERE t.is_active ORDER BY t.name, t.id""",
+                    (user_id,),
+                ).fetchall()
+                summary = conn.execute(
+                    """SELECT COUNT(*) AS answer_count,
+                              COUNT(DISTINCT question_id) AS distinct_questions,
+                              ROUND(AVG(score)::numeric, 2) AS average_score,
+                              ROUND(AVG(independence_score)::numeric, 2) AS average_independence_score,
+                              ROUND(AVG(clarity_score)::numeric, 2) AS average_clarity_score,
+                              ROUND(AVG(completeness_score)::numeric, 2) AS average_completeness_score
+                       FROM answers WHERE user_id = %s""",
+                    (user_id,),
+                ).fetchone()
+                recent = conn.execute(
+                    """SELECT a.id, t.name AS topic_name, s.name AS subtopic_name,
+                              a.score, a.difficulty, a.independence_score, a.clarity_score,
+                              a.completeness_score, a.created_at
+                       FROM answers a JOIN topics t ON t.id = a.topic_id
+                       LEFT JOIN subtopics s ON s.id = a.subtopic_id
+                       WHERE a.user_id = %s
+                       ORDER BY a.created_at DESC, a.id DESC LIMIT 20""",
+                    (user_id,),
+                ).fetchall()
+                return {"topics": topics, "summary": summary, "recent": recent}
+        except psycopg.Error as exc:
+            raise StorageError("Learning overview unavailable") from exc
+
+    def set_subscription(self, user_id: int, topic_id: int, subscribed: bool) -> None:
+        if subscribed:
+            self.store.subscribe_topic(user_id, topic_id)
+        else:
+            # Idempotent removal; never delete learning history.
+            try:
+                with self.store._connect() as conn:
+                    conn.execute(
+                        "DELETE FROM user_topic_subscriptions WHERE user_id = %s AND topic_id = %s",
+                        (user_id, topic_id),
+                    )
+            except psycopg.Error as exc:
+                raise StorageError("Subscription update unavailable") from exc

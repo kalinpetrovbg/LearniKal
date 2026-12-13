@@ -7,8 +7,8 @@
   <meta name="theme-color" content="#f5f7fc">
   <title>LearniKal — Learn smarter. Grow faster.</title>
   <link rel="icon" href="/portal-assets/logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/portal-assets/style.css">
-  <script defer src="/portal-assets/app.js"></script>
+  <link rel="stylesheet" href="/portal-assets/style.css?v=2">
+  <script defer src="/portal-assets/app.js?v=2"></script>
 </head>
 <body>
   <header class="wrap header">
@@ -60,8 +60,19 @@
     </section>
     <section class="dashboard" id="dashboard" hidden aria-label="Your learning dashboard">
       <div class="dashboard-head"><div><p class="eyebrow">YOUR LEARNING SPACE</p><h1 id="welcome">Welcome</h1><p class="muted" id="account-name"></p></div><button id="logout" class="secondary">Sign out</button></div>
-      <div class="card"><h2>My learning topics</h2><p class="muted">Your own subscriptions and progress.</p><div id="topic-list" class="topic-list"></div></div>
+      <div class="dashboard-stats" aria-label="All-time progress">
+        <div class="card metric"><span>Selected topics</span><strong id="metric-topics">—</strong></div>
+        <div class="card metric"><span>Rated answers</span><strong id="metric-answers">—</strong></div>
+        <div class="card metric"><span>Distinct questions</span><strong id="metric-questions">—</strong></div>
+        <div class="card metric"><span>Average score</span><strong id="metric-score">—</strong></div>
+      </div>
       <p class="message" id="dashboard-message" role="status" aria-live="polite"></p>
+      <div class="dashboard-grid">
+        <section class="card"><h2>My learning topics</h2><p class="muted">Your selected topics and existing ratings.</p><div id="topic-list" class="topic-list"></div></section>
+        <section class="card"><h2>Topic catalog</h2><p class="muted">Choose what you want to study. Removing a topic keeps your answer history.</p><div id="catalog-list" class="topic-list"></div></section>
+        <section class="card"><h2>Skill assessment</h2><p class="muted">Average ratings from your recorded answers, on a 1–5 scale.</p><div id="skill-list" class="skill-list"></div></section>
+        <section class="card"><h2>Recent activity</h2><p class="muted">Your latest 20 rated answers, including previously selected topics.</p><div id="history-list" class="topic-list"></div></section>
+      </div>
     </section>
     <section class="stats" id="stats" aria-label="Learning platform at a glance"><div><strong>13</strong><span>Learning topics</span></div><div><strong>715</strong><span>Catalog subtopics</span></div><div><strong>1–5</strong><span>Difficulty levels</span></div></section>
   </main>
