@@ -7,6 +7,7 @@ from argon2.exceptions import InvalidHashError, VerificationError
 
 from .postgres import PASSWORD_HASHER, PostgresStore, StorageError, UserConflictError
 from .models import UserInput
+from .accounts import Accounts
 
 SESSION_SECONDS = 12 * 60 * 60
 # Equalize the expensive part of authentication for unknown identifiers.
@@ -78,6 +79,7 @@ class BrowserStore:
                        VALUES (%s, %s, %s, %s, %s) RETURNING id, updated_at""",
                     (user.username, user.first_name, user.last_name, user.email, encoded),
                 ).fetchone()
+                conn.execute("INSERT INTO web_registration_notices(user_id) VALUES (%s)",(row["id"],))
                 return self._issue(conn, row, previous)
         except psycopg.errors.UniqueViolation as exc:
             raise UserConflictError from exc
@@ -122,6 +124,12 @@ class BrowserStore:
                 conn.execute("DELETE FROM web_sessions WHERE token_digest = %s", (digest(token),))
         except psycopg.Error as exc:
             raise StorageError("Browser session unavailable") from exc
+
+    def access_status(self,user_id):
+        return Accounts(self.store).status(user_id)
+
+    def notify_registrations(self,origin):
+        Accounts(self.store).notify(origin)
 
     def dashboard(self, user_id: int):
         return self.store.dashboard(user_id=user_id)

@@ -49,13 +49,19 @@ class BrowserPostgresTests(unittest.TestCase):
         with psycopg.connect(DSN) as conn:
             conn.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(self.schema)))
 
-    def signup(self, username):
+    def signup(self, username, approve=True):
         response = self.client.post("/web/register", headers=self.origin, json={
             "username":username, "first_name":username.title(), "last_name":"Example",
             "email":username+"@example.com", "password":"long test password 123",
         })
         self.assertEqual(response.status_code, 201, response.text)
-        return self.client.cookies.get("__Host-learnikal_session")
+        token=self.client.cookies.get("__Host-learnikal_session")
+        if approve:
+            uid=self.browser.session_user_id(token)
+            with self.store._connect() as conn:
+                conn.execute("INSERT INTO web_verified_emails(user_id,email) VALUES (%s,%s)",(uid,username+"@example.com"))
+                conn.execute("INSERT INTO web_account_access(user_id,state,approved_email) VALUES (%s,'approved',%s)",(uid,username+"@example.com"))
+        return token
 
     def test_real_registration_session_scope_expiry_and_logout(self):
         token_a = self.signup("alice")
@@ -252,7 +258,7 @@ class BrowserPostgresTests(unittest.TestCase):
 
 
     def test_verified_email_recovery_is_single_use_and_revokes_sessions(self):
-        token=self.signup("alice")
+        token=self.signup("alice",approve=False)
         uid=self.browser.session_user_id(token)
         self.assertFalse(self.client.get("/web/account/email").json()["verified"])
         def post(path,body):
@@ -290,7 +296,7 @@ class BrowserPostgresTests(unittest.TestCase):
 
 
     def test_expired_or_stale_account_tokens_cannot_be_consumed(self):
-        token=self.signup("alice")
+        token=self.signup("alice",approve=False)
         uid=self.browser.session_user_id(token)
         from learnikal.recovery import Recovery
         r=Recovery(self.store)
@@ -305,3 +311,33 @@ class BrowserPostgresTests(unittest.TestCase):
         self.assertFalse(r.consume(reset,"reset","long new password 456"))
         self.assertIsNone(r.request_reset("changed@example.com"))
         self.assertFalse(r.status(uid)["verified"])
+
+
+    def test_pending_and_blocked_accounts_and_admin_authorization(self):
+        token=self.signup("owner",approve=False)
+        owner=self.browser.session_user_id(token)
+        with self.store._connect() as conn:
+            conn.execute("INSERT INTO web_administrator(user_id,email) VALUES (%s,'owner@example.com')",(owner,))
+        self.assertTrue(self.client.get("/web/session").json()["admin"])
+        self.assertEqual(self.client.get("/web/admin/accounts").status_code,200)
+        pending_token=self.signup("learner",approve=False)
+        learner=self.browser.session_user_id(pending_token)
+        self.assertEqual(self.client.get("/web/session").json()["access"],"pending")
+        self.assertEqual(self.client.get("/web/learning").status_code,403)
+        self.assertEqual(self.client.post("/web/lesson/start",headers=self.origin,json={}).status_code,403)
+        self.assertEqual(self.client.get("/web/admin/accounts").status_code,403)
+        self.assertEqual(self.client.post(f"/web/admin/accounts/{learner}",headers=self.origin,json={"state":"approved"}).status_code,403)
+        with self.store._connect() as conn:
+            conn.execute("INSERT INTO web_verified_emails(user_id,email) VALUES (%s,'learner@example.com')",(learner,))
+        self.client.post("/web/login",headers=self.origin,json={"identifier":"owner","password":"long test password 123"})
+        self.assertEqual(self.client.post(f"/web/admin/accounts/{learner}",headers=self.origin,json={"state":"approved"}).status_code,200)
+        self.assertEqual(self.client.post(f"/web/admin/accounts/{owner}",headers=self.origin,json={"state":"blocked"}).status_code,403)
+        self.client.post("/web/login",headers=self.origin,json={"identifier":"learner","password":"long test password 123"})
+        self.assertEqual(self.client.get("/web/learning").status_code,200)
+        self.assertEqual(self.client.get("/web/admin/accounts").status_code,403)
+        learner_token=self.client.cookies.get("__Host-learnikal_session")
+        self.client.post("/web/login",headers=self.origin,json={"identifier":"owner","password":"long test password 123"})
+        self.assertEqual(self.client.post(f"/web/admin/accounts/{learner}",headers=self.origin,json={"state":"blocked"}).status_code,200)
+        self.assertIsNone(self.browser.session_user_id(learner_token))
+        self.client.post("/web/login",headers=self.origin,json={"identifier":"learner","password":"long test password 123"})
+        self.assertEqual(self.client.get("/web/learning").status_code,403)

@@ -6,7 +6,7 @@ from uuid import UUID
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from fastapi import APIRouter, BackgroundTasks, Depends, FastAPI, HTTPException, Path as ApiPath, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, FastAPI, HTTPException, Path as ApiPath, Query, Request
 from typing import Annotated
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -17,6 +17,7 @@ from .postgres import UserConflictError
 from .web_auth import BrowserStore, SESSION_SECONDS
 from .web_lessons import Lessons
 from . import recovery
+from .accounts import Accounts
 
 ASSETS = Path(__file__).with_name("web_assets")
 router = APIRouter(prefix="/web", include_in_schema=False)
@@ -103,7 +104,7 @@ def text_field(payload: dict, key: str, maximum: int) -> str:
 
 
 @router.post("/register")
-def register(request: Request, payload: dict = Depends(json_body),
+def register(request: Request, background: BackgroundTasks, payload: dict = Depends(json_body),
              store: BrowserStore = Depends(get_browser_store)):
     if set(payload) != {"username", "first_name", "last_name", "email", "password"}:
         raise HTTPException(400, "Check the supplied fields.")
@@ -127,6 +128,7 @@ def register(request: Request, payload: dict = Depends(json_body),
         token = store.register(user, token_from(request))
     except UserConflictError:
         raise HTTPException(409, "Registration is unavailable with these details.") from None
+    background.add_task(store.notify_registrations,web_origin())
     return issue_cookie(token, 201)
 
 
@@ -146,7 +148,7 @@ def login(request: Request, payload: dict = Depends(json_body),
     return issue_cookie(token)
 
 
-def current_user_id(request: Request, store: BrowserStore = Depends(get_browser_store)) -> int:
+def authenticated_user_id(request: Request, store: BrowserStore = Depends(get_browser_store)) -> int:
     token = token_from(request)
     user_id = store.session_user_id(token) if token else None
     if user_id is None:
@@ -154,11 +156,60 @@ def current_user_id(request: Request, store: BrowserStore = Depends(get_browser_
     return user_id
 
 
+def current_user_id(user_id: int = Depends(authenticated_user_id),
+                    store: BrowserStore = Depends(get_browser_store)) -> int:
+    if store.access_status(user_id)["state"]!="approved":
+        raise HTTPException(403,"Account approval required.")
+    return user_id
+
+
+def administrator(user_id: int = Depends(current_user_id),
+                  store: BrowserStore = Depends(get_browser_store)) -> int:
+    if not store.access_status(user_id)["admin"]:
+        raise HTTPException(403,"Administrator access required.")
+    return user_id
+
+
 @router.get("/session")
-def session(user_id: int = Depends(current_user_id),
+def session(user_id: int = Depends(authenticated_user_id),
             store: BrowserStore = Depends(get_browser_store)):
-    # No user-supplied username or ID; the cookie selects the account.
-    return store.dashboard(user_id)
+    access=store.access_status(user_id)
+    if access["state"]!="approved":
+        return {"access":access["state"],"verified":access["verified"],
+                "mail_available":recovery.mail_enabled()}
+    data=store.dashboard(user_id)
+    if hasattr(data,"model_dump"):
+        data=data.model_dump()
+    return {**data,"access":"approved","admin":access["admin"]}
+
+
+@router.get("/admin/accounts")
+def admin_accounts(offset: Annotated[int, Query(ge=0,le=100000)] = 0,
+                   actor: int = Depends(administrator),
+                   store: BrowserStore = Depends(get_browser_store)):
+    return Accounts(store.store).listing(actor,offset)
+
+
+@router.post("/admin/accounts/{target}")
+def admin_decide(target: Annotated[int,ApiPath(ge=1,le=2147483647)],
+                 payload: dict = Depends(json_body),
+                 actor: int = Depends(administrator),
+                 store: BrowserStore = Depends(get_browser_store)):
+    if set(payload)!={"state"} or payload["state"] not in ("approved","blocked"):
+        raise HTTPException(400,"Invalid account decision.")
+    return Accounts(store.store).decide(actor,target,payload["state"])
+
+
+@router.post("/admin/notifications/retry")
+def admin_retry(background: BackgroundTasks,payload: dict = Depends(json_body),
+                actor: int = Depends(administrator),
+                store: BrowserStore = Depends(get_browser_store)):
+    if payload:
+        raise HTTPException(400,"Unexpected fields.")
+    if not recovery.mail_enabled():
+        raise HTTPException(503,"Email delivery is not configured.")
+    background.add_task(store.notify_registrations,web_origin())
+    return {"ok":True}
 
 
 @router.get("/learning")
@@ -238,7 +289,7 @@ def tutor(attempt_id: UUID, payload: dict = Depends(json_body),
 
 
 @router.get("/account/email")
-def email_status(user_id: int = Depends(current_user_id),
+def email_status(user_id: int = Depends(authenticated_user_id),
                  store: BrowserStore = Depends(get_browser_store)):
     return recovery.Recovery(store.store).status(user_id)
 
@@ -253,7 +304,7 @@ def account_language(payload):
 @router.post("/account/verify/request")
 def verify_request(request: Request, background: BackgroundTasks,
                    payload: dict = Depends(json_body),
-                   user_id: int = Depends(current_user_id),
+                   user_id: int = Depends(authenticated_user_id),
                    store: BrowserStore = Depends(get_browser_store)):
     if set(payload)-{"language"}:
         raise HTTPException(400,"Unexpected fields.")
@@ -343,9 +394,14 @@ def install_browser(app: FastAPI) -> None:
     @app.middleware("http")
     async def browser_headers(request: Request, call_next):
         response = await call_next(request)
-        if request.url.path.startswith("/web/"):
+        if not request.url.path.startswith("/portal-assets/"):
             response.headers["Cache-Control"] = "no-store"
-            response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        if request.url.scheme=="https":
+            response.headers["Strict-Transport-Security"]="max-age=31536000"
         return response
 
     @app.get("/", include_in_schema=False)
