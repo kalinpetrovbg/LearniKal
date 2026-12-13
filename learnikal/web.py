@@ -6,7 +6,7 @@ from uuid import UUID
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path as ApiPath, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, FastAPI, HTTPException, Path as ApiPath, Request
 from typing import Annotated
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -16,6 +16,7 @@ from .models import UserInput
 from .postgres import UserConflictError
 from .web_auth import BrowserStore, SESSION_SECONDS
 from .web_lessons import Lessons
+from . import recovery
 
 ASSETS = Path(__file__).with_name("web_assets")
 router = APIRouter(prefix="/web", include_in_schema=False)
@@ -236,6 +237,93 @@ def tutor(attempt_id: UUID, payload: dict = Depends(json_body),
     return Lessons(store.store).tutor(user_id,attempt_id,payload["mode"],payload["language"],payload["text"],payload["context"])
 
 
+@router.get("/account/email")
+def email_status(user_id: int = Depends(current_user_id),
+                 store: BrowserStore = Depends(get_browser_store)):
+    return recovery.Recovery(store.store).status(user_id)
+
+
+def account_language(payload):
+    language=payload.get("language","en")
+    if language not in ("en","bg"):
+        raise HTTPException(400,"Invalid language.")
+    return language
+
+
+@router.post("/account/verify/request")
+def verify_request(request: Request, background: BackgroundTasks,
+                   payload: dict = Depends(json_body),
+                   user_id: int = Depends(current_user_id),
+                   store: BrowserStore = Depends(get_browser_store)):
+    if set(payload)-{"language"}:
+        raise HTTPException(400,"Unexpected fields.")
+    language=account_language(payload)
+    limit(store,"verify_request",request,str(user_id))
+    if not recovery.mail_enabled():
+        raise HTTPException(503,"Email delivery is not configured.")
+    issued=recovery.Recovery(store.store).request_verify(user_id)
+    if issued:
+        background.add_task(recovery.send_account_email,issued[0],"verify",issued[1],web_origin(),language)
+    return {"ok":True}
+
+
+@router.post("/account/reset/request")
+def reset_request(request: Request, background: BackgroundTasks,
+                  payload: dict = Depends(json_body),
+                  store: BrowserStore = Depends(get_browser_store)):
+    if set(payload)-{"email","language"} or "email" not in payload:
+        raise HTTPException(400,"Supply your email address.")
+    email=text_field(payload,"email",320).strip().lower()
+    language=account_language(payload)
+    if not recovery.EMAIL.fullmatch(email):
+        raise HTTPException(400,"Enter a valid email address.")
+    limit(store,"reset_request",request,email)
+    if not recovery.mail_enabled():
+        raise HTTPException(503,"Email delivery is not configured.")
+    issued=recovery.Recovery(store.store).request_reset(email)
+    if issued:
+        background.add_task(recovery.send_account_email,issued[0],"reset",issued[1],web_origin(),language)
+    # Identical response for an unknown, unverified or verified email.
+    return {"ok":True}
+
+
+def account_token(payload):
+    token=text_field(payload,"token",43)
+    if not TOKEN.fullmatch(token):
+        raise HTTPException(400,"Invalid or expired link.")
+    return token
+
+
+@router.post("/account/verify/confirm")
+def verify_confirm(request: Request, payload: dict = Depends(json_body),
+                   store: BrowserStore = Depends(get_browser_store)):
+    if set(payload)!={"token"}:
+        raise HTTPException(400,"Invalid link.")
+    token=account_token(payload)
+    limit(store,"verify_consume",request,token)
+    if not recovery.Recovery(store.store).consume(token,"verify"):
+        raise HTTPException(400,"Invalid or expired link.")
+    return {"ok":True}
+
+
+@router.post("/account/reset/confirm")
+def reset_confirm(request: Request, payload: dict = Depends(json_body),
+                  store: BrowserStore = Depends(get_browser_store)):
+    if set(payload)!={"token","password"}:
+        raise HTTPException(400,"Invalid request.")
+    token=account_token(payload)
+    password=text_field(payload,"password",200)
+    if len(password)<12 or password!=password.strip():
+        raise HTTPException(400,"Use at least 12 characters without leading or trailing spaces.")
+    limit(store,"reset_consume",request,token)
+    if not recovery.Recovery(store.store).consume(token,"reset",password):
+        raise HTTPException(400,"Invalid or expired link.")
+    name,secure=cookie_settings()
+    response=JSONResponse({"ok":True})
+    response.delete_cookie(name,path="/",secure=secure,httponly=True,samesite="strict")
+    return response
+
+
 @router.post("/logout")
 def logout(request: Request, _payload: dict = Depends(json_body),
            store: BrowserStore = Depends(get_browser_store)):
@@ -265,7 +353,16 @@ def install_browser(app: FastAPI) -> None:
     @app.get("/register", include_in_schema=False)
     @app.get("/app", include_in_schema=False)
     def portal():
-        return FileResponse(ASSETS / "index.html", headers={
+        return portal_file("index.html")
+
+    @app.get("/forgot-password",include_in_schema=False)
+    @app.get("/reset-password",include_in_schema=False)
+    @app.get("/verify-email",include_in_schema=False)
+    def account_portal():
+        return portal_file("account.html")
+
+    def portal_file(filename):
+        return FileResponse(ASSETS / filename, headers={
             "Cache-Control": "no-store",
             "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
             "X-Content-Type-Options": "nosniff",

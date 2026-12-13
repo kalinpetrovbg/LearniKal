@@ -7,9 +7,9 @@
   <meta name="theme-color" content="#f5f7fc">
   <title>LearniKal — Learn smarter. Grow faster.</title>
   <link rel="icon" href="/portal-assets/logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/portal-assets/style.css?v=4">
-  <script defer src="/portal-assets/preferences.js?v=4"></script>
-  <script defer src="/portal-assets/app.js?v=4"></script>
+  <link rel="stylesheet" href="/portal-assets/style.css?v=5">
+  <script defer src="/portal-assets/preferences.js?v=5"></script>
+  <script defer src="/portal-assets/app.js?v=5"></script>
 </head>
 <body>
   <header class="wrap header">
@@ -42,6 +42,7 @@
             <label for="login-password">Password</label><input id="login-password" name="password" type="password" autocomplete="current-password" maxlength="200" required placeholder="Enter your password">
             <button type="submit" class="primary">Sign in <span aria-hidden="true">→</span></button>
           </form>
+          <p class="small"><a href="/forgot-password">Forgot your password?</a></p>
           <p class="small">New to LearniKal? <a href="/register" class="switch">Create an account</a>.</p>
         </div>
         <div id="register-panel" hidden>
@@ -54,7 +55,7 @@
             <label for="confirm-password">Confirm password</label><input id="confirm-password" type="password" autocomplete="new-password" minlength="12" maxlength="200" required>
             <button type="submit" class="primary">Create account <span aria-hidden="true">→</span></button>
           </form>
-          <p class="small">Email verification and password recovery are not available in this beta. Keep your password safe.</p>
+          <p class="small">Verify your email after signing in to enable password recovery when email delivery is configured.</p>
           <p class="small">Already registered? <a href="/login" class="switch">Sign in</a>.</p>
         </div>
         <p id="auth-message" class="message" role="status" aria-live="polite"></p>
@@ -63,6 +64,10 @@
     </section>
     <section class="dashboard" id="dashboard" hidden aria-label="Your learning dashboard">
       <div class="dashboard-head"><div><p class="eyebrow">YOUR LEARNING SPACE</p><h1 id="welcome">Welcome</h1><p class="muted" id="account-name"></p></div><button id="logout" class="secondary">Sign out</button></div>
+      <section class="card email-card" aria-label="Account email">
+        <div><h2>Account email</h2><p id="email-address" class="muted"></p><p id="email-state" class="small" role="status"></p></div>
+        <button id="verify-email" class="secondary" type="button" hidden>Send verification link</button>
+      </section>
       <section class="card lesson-card" aria-label="Learning session">
         <div class="lesson-head"><div><p class="eyebrow">ADAPTIVE PRACTICE</p><h2>Ready to learn?</h2><p class="muted">Practice questions from your selected topics, at your current skill level.</p></div><div class="lesson-actions"><button id="lesson-start" class="primary" type="button">Start learning →</button><button id="lesson-review" class="secondary" type="button">Review weak questions</button></div></div>
         <div id="lesson-panel" hidden>

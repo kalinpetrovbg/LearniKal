@@ -185,3 +185,18 @@ Because `main` deploys automatically, changes should be tested before they are p
 The portal adds a persistent browser light/dark theme and English/Bulgarian interface and AI response preference. Catalog questions keep their original text; the tutor can translate on demand. Per-account daily goals (1–10), 14-day activity (UTC), topic score charts and recommendations use actual answer records. Review mode repeats subscribed active questions whose latest score is 0–2, without changing the existing adaptive selector. An unfinished attempt resumes first.
 
 The AI tutor offers hints and follow-up questions before grading; after grading it can explain with examples, generate practical exercises and review submitted code (no execution or separate numeric grade). Chat and exercise text are temporary browser memory; no text is saved by LearniKal. Pre-grade hints and follow-ups lower the maximum independence rating to 3. Tutor requests share the existing evaluation quota (10 per user / 100 global per UTC day) and have a six-call limit per question; provider failure and retries consume quota. The model cannot verify actual outside assistance. The tutor uses the existing configured model and key, not another provider.
+
+
+### Account email verification and password recovery
+
+Recovery requires prior verification of the account email. Existing accounts are not implicitly verified. Signed-in users can request a verification link; verified email owners can request a password reset from the login screen. Verification links expire after 60 minutes and reset links after 15 minutes; only SHA-256 token digests are retained. The reset is atomic, single-use, and revokes existing browser sessions. Requests are origin-checked and rate-limited; reset requests do not reveal account existence or verification status. Email links carry tokens in URL fragments, not request paths.
+
+Email delivery is intentionally disabled until the operator configures a trusted transactional SMTP service in the protected EC2 environment file:
+
+- LEARNIKAL_MAIL_ENABLED=true
+- LEARNIKAL_SMTP_HOST
+- LEARNIKAL_SMTP_PORT=587 (STARTTLS) or 465 (implicit TLS)
+- LEARNIKAL_SMTP_FROM (verified sender email)
+- LEARNIKAL_SMTP_USER and LEARNIKAL_SMTP_PASSWORD (if authentication required)
+
+Use a sender/domain approved by the provider. Restart the service after configuration and test real delivery and recovery with a disposable account. SMTP delivery errors are logged without message content or tokens. The browser does not claim delivery, only that a link will be sent if eligible. Tests mock email delivery.

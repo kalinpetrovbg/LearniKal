@@ -26,6 +26,11 @@ class BrowserStore:
         if action == "register":
             limits = [("register:global", 60, 3600),
                       ("register:ip:" + digest(ip).hex(), 5, 3600)]
+        elif action in ("reset_request","verify_request","reset_consume","verify_consume"):
+            sending=action.endswith("_request")
+            limits=[(action+":global",60,3600),
+                    (action+":ip:"+digest(ip).hex(),5 if sending else 15,3600),
+                    (action+":account:"+digest(identifier).hex(),3 if sending else 10,3600)]
         else:
             limits = [("login:global", 60, 60),
                       ("login:ip:" + digest(ip).hex(), 15, 600),
