@@ -11,9 +11,6 @@ from . import evaluator
 from .postgres import StorageError
 from .question_selection import QuestionSelectionService
 
-# Hard application caps on provider requests, including unsuccessful requests.
-GLOBAL_DAILY_LIMIT = 100
-USER_DAILY_LIMIT = 10
 SCORE_FIELDS = ("score", "independence_score", "clarity_score", "completeness_score")
 
 
@@ -122,19 +119,6 @@ class Lessons:
         return {"ok":True}
 
     @staticmethod
-    def quota(conn, user_id):
-        conn.execute("DELETE FROM web_evaluation_quota WHERE day < (now() AT TIME ZONE 'UTC')::date - 7")
-        for bucket, maximum in (("global",GLOBAL_DAILY_LIMIT),("user:"+str(user_id),USER_DAILY_LIMIT)):
-            row = conn.execute(
-                """INSERT INTO web_evaluation_quota(day,bucket,calls)
-                   VALUES ((now() AT TIME ZONE 'UTC')::date,%s,1)
-                   ON CONFLICT(day,bucket) DO UPDATE SET calls=web_evaluation_quota.calls+1
-                   RETURNING calls""", (bucket,)
-            ).fetchone()
-            if row["calls"] > maximum:
-                raise HTTPException(429, "Daily AI evaluation limit reached. Try again tomorrow.")
-
-    @staticmethod
     def saved_result(conn, row):
         answer = conn.execute(
             """SELECT id,score,independence_score,clarity_score,completeness_score
@@ -167,7 +151,6 @@ class Lessons:
             q = self.question(conn,user_id,row["question_id"])
             if not q or self.fingerprint(q) != bytes(row["question_digest"]):
                 raise HTTPException(409, "Question changed or is no longer available. Skip and start again.")
-            self.quota(conn,user_id)
             conn.execute(
                 """UPDATE web_learning_attempts SET status='evaluating',lease=%s,
                    lease_until=now()+interval '2 minutes',updated_at=now() WHERE id=%s""",
@@ -218,16 +201,13 @@ class Lessons:
                 raise HTTPException(409,"Finish the current operation before asking the tutor.")
             if not graded and mode not in ("hint","ask","translate"):
                 raise HTTPException(409,"Submit your answer before requesting a solution or exercise.")
-            if row["tutor_calls"]>=6:
-                raise HTTPException(429,"Tutor limit for this question reached.")
             if not evaluator.enabled():
                 raise HTTPException(503,"AI tutor is unavailable.")
             q = self.question(conn,user_id,row["question_id"])
             if not q or self.fingerprint(q)!=bytes(row["question_digest"]):
                 raise HTTPException(409,"Question is no longer available.")
-            self.quota(conn,user_id)
             conn.execute("""UPDATE web_learning_attempts SET tutor_lease=%s,
-                tutor_lease_until=now()+interval '2 minutes',tutor_calls=tutor_calls+1
+                tutor_lease_until=now()+interval '2 minutes'
                 WHERE id=%s""",(lease,attempt_id))
         delivered = False
         try:

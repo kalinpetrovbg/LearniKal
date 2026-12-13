@@ -180,7 +180,7 @@ class BrowserPostgresTests(unittest.TestCase):
             self.assertEqual(self.client.post(newpath,headers=self.origin,json={"text":"x"}).status_code,409)
 
 
-    def test_lesson_quota_prevents_provider_call(self):
+    def test_ai_requests_are_not_capped_by_legacy_quotas(self):
         token = self.signup("alice")
         user_id = self.browser.session_user_id(token)
         topic = self.store.create_topic(TopicInput(slug="python",name="Python"))
@@ -188,14 +188,28 @@ class BrowserPostgresTests(unittest.TestCase):
         self.store.create_question(QuestionInput(topic_id=topic.id,subtopic_id=sub.id,text="Explain a list.",difficulty=2))
         self.store.subscribe_topic(user_id,topic.id)
         start = self.client.post("/web/lesson/start",headers=self.origin,json={}).json()
+        path = "/web/lesson/"+start["attempt_id"]
         with self.store._connect() as conn:
-            conn.execute("INSERT INTO web_evaluation_quota(day,bucket,calls) VALUES ((now() AT TIME ZONE 'UTC')::date,'global',100)")
-        with patch("learnikal.evaluator.enabled",return_value=True), patch("learnikal.evaluator.evaluate") as call:
-            response = self.client.post("/web/lesson/"+start["attempt_id"]+"/evaluate",
-                                        headers=self.origin,json={"text":"Answer"})
-            self.assertEqual(response.status_code,429,response.text)
-            call.assert_not_called()
-        self.assertEqual(self.client.get("/web/learning").json()["summary"]["answer_count"],0)
+            conn.execute("INSERT INTO web_evaluation_quota(day,bucket,calls) VALUES ((now() AT TIME ZONE 'UTC')::date,'global',1000), ((now() AT TIME ZONE 'UTC')::date,%s,1000)", ("user:"+str(user_id),))
+            conn.execute("UPDATE web_learning_attempts SET tutor_calls=100 WHERE id=%s",(start["attempt_id"],))
+        result = Evaluation(score=4,independence_score=4,clarity_score=4,completeness_score=4,feedback="Good.")
+        with patch("learnikal.evaluator.enabled",return_value=True), patch("learnikal.evaluator.evaluate",return_value=result) as evaluate, patch("learnikal.evaluator.teach",return_value="Hint") as teach:
+            for _ in range(12):
+                response = self.client.post(path+"/tutor",headers=self.origin,json={"mode":"hint","language":"en","text":"","context":""})
+                self.assertEqual(response.status_code,200,response.text)
+            self.assertEqual(teach.call_count,12)
+            response = self.client.post(path+"/evaluate",headers=self.origin,json={"text":"Answer"})
+            self.assertEqual(response.status_code,200,response.text)
+            self.assertEqual(response.json()["ratings"]["independence_score"],3)
+            retry = self.client.post(path+"/evaluate",headers=self.origin,json={"text":"Answer"})
+            self.assertEqual(retry.json()["answer_id"],response.json()["answer_id"])
+            evaluate.assert_called_once()
+            for _ in range(11):
+                new = self.client.post("/web/lesson/start",headers=self.origin,json={}).json()
+                response = self.client.post("/web/lesson/"+new["attempt_id"]+"/evaluate",headers=self.origin,json={"text":"Answer"})
+                self.assertEqual(response.status_code,200,response.text)
+            self.assertEqual(evaluate.call_count,12)
+        self.assertEqual(self.client.get("/web/learning").json()["summary"]["answer_count"],12)
 
 
     def test_goal_progress_review_and_tutor(self):
