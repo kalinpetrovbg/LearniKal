@@ -7,13 +7,16 @@
   <meta name="theme-color" content="#f5f7fc">
   <title>LearniKal — Learn smarter. Grow faster.</title>
   <link rel="icon" href="/portal-assets/logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/portal-assets/style.css?v=3">
-  <script defer src="/portal-assets/app.js?v=3"></script>
+  <link rel="stylesheet" href="/portal-assets/style.css?v=4">
+  <script defer src="/portal-assets/preferences.js?v=4"></script>
+  <script defer src="/portal-assets/app.js?v=4"></script>
 </head>
 <body>
   <header class="wrap header">
     <a class="brand" href="/" aria-label="LearniKal home"><img src="/portal-assets/logo.svg" alt="" width="42" height="42"><span>Learni<span>Kal</span></span></a>
-    <nav><a href="/docs">API docs</a><a href="#features">Features</a></nav>
+    <nav><a href="/docs">API docs</a><a href="#features">Features</a>
+      <label class="sr-only" for="language">Language</label><select id="language" aria-label="Language"><option value="en">EN</option><option value="bg">БГ</option></select>
+      <button id="theme-toggle" class="secondary compact" type="button" aria-pressed="false">Dark mode</button></nav>
   </header>
   <main class="wrap">
     <section class="hero" id="landing">
@@ -61,7 +64,7 @@
     <section class="dashboard" id="dashboard" hidden aria-label="Your learning dashboard">
       <div class="dashboard-head"><div><p class="eyebrow">YOUR LEARNING SPACE</p><h1 id="welcome">Welcome</h1><p class="muted" id="account-name"></p></div><button id="logout" class="secondary">Sign out</button></div>
       <section class="card lesson-card" aria-label="Learning session">
-        <div class="lesson-head"><div><p class="eyebrow">ADAPTIVE PRACTICE</p><h2>Ready to learn?</h2><p class="muted">Practice questions from your selected topics, at your current skill level.</p></div><button id="lesson-start" class="primary" type="button">Start learning →</button></div>
+        <div class="lesson-head"><div><p class="eyebrow">ADAPTIVE PRACTICE</p><h2>Ready to learn?</h2><p class="muted">Practice questions from your selected topics, at your current skill level.</p></div><div class="lesson-actions"><button id="lesson-start" class="primary" type="button">Start learning →</button><button id="lesson-review" class="secondary" type="button">Review weak questions</button></div></div>
         <div id="lesson-panel" hidden>
           <p id="lesson-context" class="lesson-context"></p>
           <h3 id="lesson-question" class="lesson-question"></h3>
@@ -69,12 +72,20 @@
             <label for="lesson-answer">Your answer</label>
             <textarea id="lesson-answer" rows="7" maxlength="4000" required placeholder="Explain your reasoning in your own words."></textarea>
             <p class="small" id="lesson-disclosure">AI evaluation sends the question and your answer to OpenAI. Do not include personal or confidential information. LearniKal stores ratings, not answer text or feedback. AI ratings can be wrong and cannot verify outside assistance.</p>
-            <div class="lesson-actions"><button class="primary" id="lesson-evaluate" type="submit">Evaluate answer</button><button class="secondary" id="lesson-skip" type="button">Skip question</button></div>
+            <div class="lesson-actions"><button class="primary" id="lesson-evaluate" type="submit">Evaluate answer</button><button class="secondary" id="lesson-skip" type="button">Skip question</button><button class="secondary" id="lesson-hint" type="button">Get a hint</button></div>
           </form>
           <div id="lesson-result" hidden aria-live="polite">
             <h3>Evaluation</h3><div id="lesson-ratings" class="lesson-ratings"></div><p id="lesson-feedback" class="lesson-feedback"></p>
             <button type="button" class="primary" id="lesson-next">Next question →</button>
           </div>
+          <section id="tutor-panel" class="tutor-panel" hidden>
+            <h3>AI tutor</h3><p class="muted">Ask questions, get examples and practice code. Tutor and grading share the daily AI limit. Questions stay in the original language until translated. Code is reviewed, not executed.</p>
+            <div class="lesson-actions"><button id="tutor-translate" class="secondary compact" type="button">Translate question</button><button id="tutor-explain" class="secondary compact" type="button" hidden>Explain with examples</button><button id="tutor-exercise" class="secondary compact" type="button" hidden>Practical exercise</button></div>
+            <div id="tutor-chat" class="tutor-chat" role="log" aria-live="polite"></div>
+            <form id="tutor-form"><label for="tutor-text">Your question or code</label><textarea id="tutor-text" rows="4" maxlength="2500" placeholder="Ask a follow-up question…"></textarea>
+            <div class="lesson-actions"><button id="tutor-ask" class="primary" type="submit">Ask tutor</button><button id="tutor-code" class="secondary" type="button" hidden>Review my code</button></div></form>
+            <p class="message" id="tutor-message" role="status"></p>
+          </section>
         </div>
         <p id="lesson-message" class="message" role="status" aria-live="polite"></p>
       </section>
@@ -86,6 +97,16 @@
       </div>
       <p class="message" id="dashboard-message" role="status" aria-live="polite"></p>
       <div class="dashboard-grid">
+        <section class="card"><h2>Daily goal</h2><p class="muted">Rated answers today (UTC). Set a goal from 1 to 10.</p>
+          <div class="goal-line"><strong id="goal-count">—</strong><progress id="goal-meter" max="5" value="0" aria-label="Daily goal"></progress></div>
+          <form id="goal-form" class="goal-form"><label for="goal-value">Answers per day</label><input id="goal-value" type="number" min="1" max="10" value="5" required><button class="secondary" type="submit">Save goal</button></form>
+          <p id="goal-message" class="message" role="status"></p>
+          <h3>Last 14 days</h3><div id="activity-chart" class="activity-chart"></div>
+        </section>
+        <section class="card"><h2>Topic progress</h2><p class="muted">Average scores by selected topic.</p><div id="topic-chart" class="skill-list"></div>
+          <h3>Recommended practice</h3><div id="recommendations" class="topic-list"></div>
+          <p id="review-count" class="muted"></p>
+        </section>
         <section class="card"><h2>My learning topics</h2><p class="muted">Your selected topics and existing ratings.</p><div id="topic-list" class="topic-list"></div></section>
         <section class="card"><h2>Topic catalog</h2><p class="muted">Choose what you want to study. Removing a topic keeps your answer history.</p><div id="catalog-list" class="topic-list"></div></section>
         <section class="card"><h2>Skill assessment</h2><p class="muted">Average ratings from your recorded answers, on a 1–5 scale.</p><div id="skill-list" class="skill-list"></div></section>

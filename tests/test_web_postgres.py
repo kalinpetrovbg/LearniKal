@@ -196,3 +196,42 @@ class BrowserPostgresTests(unittest.TestCase):
             self.assertEqual(response.status_code,429,response.text)
             call.assert_not_called()
         self.assertEqual(self.client.get("/web/learning").json()["summary"]["answer_count"],0)
+
+
+    def test_goal_progress_review_and_tutor(self):
+        token=self.signup("alice")
+        uid=self.browser.session_user_id(token)
+        topic=self.store.create_topic(TopicInput(slug="python",name="Python"))
+        sub=self.store.create_subtopic(SubtopicInput(topic_id=topic.id,slug="lists",name="Lists"))
+        q=self.store.create_question(QuestionInput(topic_id=topic.id,subtopic_id=sub.id,text="Explain lists.",difficulty=2))
+        self.store.subscribe_topic(uid,topic.id)
+        self.store.create_answer(AnswerInput(user_id=uid,topic_id=topic.id,subtopic_id=sub.id,
+            question_id=q.id,score=1,difficulty=2,independence_score=2,clarity_score=2,completeness_score=2))
+        self.assertEqual(self.client.post("/web/preferences",headers=self.origin,json={"daily_goal":7}).status_code,200)
+        self.assertEqual(self.client.post("/web/preferences",headers=self.origin,json={"daily_goal":True}).status_code,400)
+        overview=self.client.get("/web/learning").json()
+        self.assertEqual(overview["daily_goal"],7)
+        self.assertEqual(len(overview["activity"]),14)
+        self.assertEqual(overview["activity"][-1]["count"],1)
+        self.assertEqual(overview["weak_questions"],1)
+        start=self.client.post("/web/lesson/start",headers=self.origin,json={"mode":"review"}).json()
+        self.assertEqual(start["mode"],"review")
+        self.assertEqual(start["question"]["question_id"],q.id)
+        path="/web/lesson/"+start["attempt_id"]
+        with patch("learnikal.evaluator.enabled",return_value=True),patch("learnikal.evaluator.teach",return_value="Hint") as teach:
+            body={"mode":"explain","language":"bg","text":"","context":""}
+            self.assertEqual(self.client.post(path+"/tutor",headers=self.origin,json=body).status_code,409)
+            body["mode"]="hint"
+            self.assertEqual(self.client.post(path+"/tutor",headers=self.origin,json=body).status_code,200)
+            result=Evaluation(score=4,independence_score=5,clarity_score=4,completeness_score=4,feedback="Good")
+            with patch("learnikal.evaluator.evaluate",return_value=result):
+                graded=self.client.post(path+"/evaluate",headers=self.origin,json={"text":"Answer","language":"bg"})
+                self.assertEqual(graded.status_code,200,graded.text)
+                self.assertEqual(graded.json()["ratings"]["independence_score"],3)
+            body["mode"]="exercise"
+            self.assertEqual(self.client.post(path+"/tutor",headers=self.origin,json=body).status_code,200)
+            self.assertEqual(teach.call_count,2)
+            self.assertEqual(self.client.get("/web/learning").json()["weak_questions"],0)
+            self.signup("bob")
+            self.assertEqual(self.client.post(path+"/tutor",headers=self.origin,json=body).status_code,404)
+            self.assertEqual(self.client.get("/web/learning").json()["daily_goal"],5)

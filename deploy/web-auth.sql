@@ -38,3 +38,14 @@ CREATE TABLE IF NOT EXISTS web_evaluation_quota (
     calls integer NOT NULL CHECK (calls > 0),
     PRIMARY KEY(day,bucket)
 );
+
+-- Learning preferences and bounded tutor assistance, no message content.
+CREATE TABLE IF NOT EXISTS web_learning_preferences (
+    user_id integer PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    daily_goal integer NOT NULL DEFAULT 5 CHECK (daily_goal BETWEEN 1 AND 10)
+);
+ALTER TABLE web_learning_attempts ADD COLUMN IF NOT EXISTS mode text NOT NULL DEFAULT 'adaptive';
+ALTER TABLE web_learning_attempts ADD COLUMN IF NOT EXISTS help_count integer NOT NULL DEFAULT 0;
+ALTER TABLE web_learning_attempts ADD COLUMN IF NOT EXISTS tutor_calls integer NOT NULL DEFAULT 0;
+ALTER TABLE web_learning_attempts ADD COLUMN IF NOT EXISTS tutor_lease uuid;
+ALTER TABLE web_learning_attempts ADD COLUMN IF NOT EXISTS tutor_lease_until timestamptz;

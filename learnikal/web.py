@@ -57,7 +57,7 @@ async def json_body(request: Request) -> dict:
     if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
         raise HTTPException(415, "JSON required")
     body = bytearray()
-    maximum = 24000 if request.url.path.endswith('/evaluate') else 8192
+    maximum = 24000 if request.url.path.endswith(('/evaluate','/tutor')) else 8192
     async for chunk in request.stream():
         if len(body) + len(chunk) > maximum:
             raise HTTPException(413, "Request too large")
@@ -183,9 +183,9 @@ def change_subscription(
 def start_lesson(payload: dict = Depends(json_body),
                  user_id: int = Depends(current_user_id),
                  store: BrowserStore = Depends(get_browser_store)):
-    if payload:
-        raise HTTPException(400, "Unexpected fields.")
-    return Lessons(store.store).start(user_id)
+    if set(payload)-{"mode"} or payload.get("mode","adaptive") not in ("adaptive","review"):
+        raise HTTPException(400,"Invalid learning mode.")
+    return Lessons(store.store).start(user_id,payload.get("mode","adaptive"))
 
 
 @router.post("/lesson/{attempt_id}/skip")
@@ -201,12 +201,39 @@ def skip_lesson(attempt_id: UUID, payload: dict = Depends(json_body),
 def evaluate_lesson(attempt_id: UUID, payload: dict = Depends(json_body),
                     user_id: int = Depends(current_user_id),
                     store: BrowserStore = Depends(get_browser_store)):
-    if set(payload) != {"text"}:
-        raise HTTPException(400, "Supply only the answer text.")
+    if set(payload)-{"text","language"} or "text" not in payload or payload.get("language") not in (None,"en","bg"):
+        raise HTTPException(400, "Supply only the answer text and optional language.")
     answer = text_field(payload,"text",4000).strip()
     if not answer:
         raise HTTPException(400, "Write an answer first.")
-    return Lessons(store.store).submit(user_id,attempt_id,answer)
+    return Lessons(store.store).submit(user_id,attempt_id,answer,payload.get("language"))
+
+
+@router.post("/preferences")
+def preferences(payload: dict = Depends(json_body),
+                user_id: int = Depends(current_user_id),
+                store: BrowserStore = Depends(get_browser_store)):
+    if set(payload)!={"daily_goal"} or type(payload["daily_goal"]) is not int or not 1<=payload["daily_goal"]<=10:
+        raise HTTPException(400,"Daily goal must be between 1 and 10.")
+    store.set_goal(user_id,payload["daily_goal"])
+    return {"ok":True}
+
+
+@router.post("/lesson/{attempt_id}/tutor")
+def tutor(attempt_id: UUID, payload: dict = Depends(json_body),
+          user_id: int = Depends(current_user_id),
+          store: BrowserStore = Depends(get_browser_store)):
+    if set(payload)!={"mode","language","text","context"} or payload["mode"] not in (
+        "hint","ask","explain","exercise","code_review","translate") or payload["language"] not in ("en","bg"):
+        raise HTTPException(400,"Invalid tutor request.")
+    for key in ("text","context"):
+        if not isinstance(payload[key],str) or len(payload[key])>2500 or "\x00" in payload[key]:
+            raise HTTPException(400,"Tutor text too long or invalid.")
+        if payload[key]:
+            text_field(payload,key,2500)
+    if payload["mode"] in ("ask","code_review") and not payload["text"].strip():
+        raise HTTPException(400,"Enter your question or code.")
+    return Lessons(store.store).tutor(user_id,attempt_id,payload["mode"],payload["language"],payload["text"],payload["context"])
 
 
 @router.post("/logout")
