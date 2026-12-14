@@ -66,7 +66,7 @@ jobs:
             # Never rerun historical content migrations or reseed admin-managed records.
             sudo -u postgres .venv/bin/python deploy/migrate-web-auth.py
             # Single deployment for the retired question history.
-            if [ "${{ github.event.before }}" = "fc6c67f1d5695259ca32ccaebf9dbbefde972abb" ] && [ "$(git rev-parse HEAD)" = "${{ github.sha }}" ]; then
+            if [ "${{ github.event.before }}" = "716ae13d3ac147c473f2de3be1423459b28d87ed" ] && [ "$(git rev-parse HEAD)" = "${{ github.sha }}" ]; then
               sudo -u postgres .venv/bin/python -B -m deploy.clear_test_history
             fi
             sudo systemctl restart learnikal
