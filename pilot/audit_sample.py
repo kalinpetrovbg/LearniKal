@@ -1,11 +1,16 @@
 """Private pilot QA. Print only item IDs, criterion codes and usage."""
 import json
+import gzip
 import os
+import subprocess
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 import re
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from pilot.worker import BANK, context, validate
+from pilot.worker import BANK, Candidate, Review, context, validate, validate_key
 
 MODEL = os.getenv("LEARNIKAL_REVIEW_MODEL") or os.getenv("LEARNIKAL_AI_MODEL", "")
 BANK_DATA = json.loads(BANK.read_text(encoding="utf-8"))
@@ -26,12 +31,18 @@ def review(data, fields):
         "complete ordinary-language answer can receive full credit. "
         "Check technical correctness, clarity, objective and difficulty. "
         "Return true for a criterion only if it passes. Consider other prompts "
-        "duplicates only if essentially the same task and answer are repeated."
+        "duplicates only if essentially the same task and answer are repeated. "
+        "Check if the prompt itself and the solution together serve the stated learning goal. "
+        "Treat the task description as a guide to cognitive demand, not exact phrasing. "
+        "Use Python 3.11 and assume standard library imports. Evaluate the provided reference "
+        "for correctness and completeness. The rubric must allow a full score for a full "
+        "answer to what is actually asked. Do not penalize short correct explanations "
+        "for not including code. Treat the misconception as an example of a wrong answer."
     )
     schema = {"type":"object","properties":{k:{"type":"boolean"} for k in fields},
               "required":list(fields),"additionalProperties":False}
     payload = {"model":MODEL, "store":False, "input":json.dumps(data),
-               "instructions":rules, "max_output_tokens":1500,
+               "instructions":rules, "max_output_tokens":3200,
                "text":{"format":{"type":"json_schema","name":"pilot_review","strict":True,
                                  "schema":schema}}}
     req = Request("https://api.openai.com/v1/responses", data=json.dumps(payload).encode(),
@@ -68,26 +79,75 @@ def spec(q):
     return context(BANK_DATA, q["objective"], q["level"], examples)
 
 
-def smoke():
-    if not os.getenv("LEARNIKAL_OPENAI_API_KEY") or not MODEL:
-        print("PilotQA missing configuration")
-        return
-    if re.fullmatch(r"(?:gpt-|o[134])[a-zA-Z0-9._-]{0,50}", MODEL):
-        print("PilotQA model", MODEL)
-    fields = ("english", "plain_answer", "unambiguous", "matches_objective", "matches_level")
-    for pos in (3, 67, 149):
-        q = BANK_DATA["questions"][pos]
+FIELDS = tuple(Review.model_fields)
+HERE = Path.home() / ".learnikal-review-6814051"
+
+
+def load_key():
+    import hashlib
+    box = (HERE / "qa.box").read_bytes()
+    if hashlib.sha256(box).hexdigest() != "44c36232b546d7c23085e8487f48614d0aa2454a40bc7f74cd30a2f4b9f267ee":
+        raise Failure("transfer")
+    result = subprocess.run(
+        ["openssl","cms","-decrypt","-binary","-inform","DER",
+         "-inkey",str(HERE/"session.pem"),"-recip",str(HERE/"public.pem")],
+        input=box, capture_output=True, check=True,
+    )
+    key = json.loads(gzip.decompress(result.stdout))
+    validate_key(BANK_DATA, key)
+    return key
+
+
+def jobs(key):
+    for i, q in enumerate(BANK_DATA["questions"]):
+        item = Candidate(prompt=q["prompt"], **key["items"][q["id"]])
+        yield str(i), dict(spec(q), candidate=item.model_dump())
+
+
+def check(job):
+    index, data = job
+    for attempt in range(2):
         try:
-            flags, inp, out = review(dict(spec(q), prompt=q["prompt"]), fields)
-            print("PilotQA sample", pos, ",".join(flags) or "ok", inp, out, flush=True)
+            flags, inp, out = review(data, FIELDS)
+            return index, ",".join(flags) or "ok", inp, out
         except Failure as exc:
-            print("PilotQA stopped", exc)
-            return
+            code = str(exc)
+            if attempt == 0 and code.startswith(("http_429_rate","http_5")):
+                time.sleep(8)
+                continue
+            return index, "error_" + code, 0, 0
         except Exception as exc:
-            print("PilotQA stopped", type(exc).__name__)
-            return
-    print("PilotQA sample complete")
+            return index, "error_" + type(exc).__name__, 0, 0
+
+
+def main():
+    if MODEL != "gpt-6-luna":
+        raise Failure("model_changed")
+    tasks = list(jobs(load_key()))
+    if len(tasks) != 150:
+        raise Failure("unexpected_size")
+    controls = []
+    for pos in (3, 48, 96):
+        orig = tasks[pos][1]
+        bad = dict(orig["candidate"], reference="The interpreter always terminates with a syntax error.")
+        controls.extend([(f"positive{pos}", orig), (f"negative{pos}", dict(orig, candidate=bad))])
+    results = []
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        for batch in [controls] + [tasks[i:i+10] for i in range(0,len(tasks),10)]:
+            failures = 0
+            for record in executor.map(check, batch):
+                print("PilotQA item", *record, flush=True)
+                failures += record[1].startswith("error_")
+                results.append(record)
+            if failures >= 3:
+                print("PilotQA stopped batch", flush=True)
+                break
+    print("PilotQA totals", len(results), sum(r[2] for r in results), sum(r[3] for r in results))
 
 
 if __name__ == "__main__":
-    smoke()
+    try:
+        main()
+    except Exception as exc:
+        print("PilotQA halted", type(exc).__name__)
+        raise SystemExit(1) from None
