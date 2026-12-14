@@ -185,6 +185,60 @@ def session(user_id: int = Depends(authenticated_user_id),
     return {**data,"access":"approved","admin":access["admin"]}
 
 
+@router.get("/admin/content")
+def content_overview(offset: Annotated[int, Query(ge=0, le=1000000)] = 0,
+                     actor: int = Depends(administrator),
+                     store: BrowserStore = Depends(get_browser_store)):
+    with Lessons(store.store).transaction(actor) as (conn, _):
+        Accounts._admin(conn, actor)
+        coverage = conn.execute(
+            """SELECT t.name AS topic, count(DISTINCT p.subtopic_id) AS covered,
+                      count(p.revision_id) AS available,
+                      count(*) FILTER (WHERE p.difficulty=2) AS starter
+               FROM topics t LEFT JOIN lesson_pool p ON p.topic_id=t.id
+               WHERE t.is_active GROUP BY t.id ORDER BY t.name"""
+        ).fetchall()
+        items = conn.execute(
+            """WITH reports AS (
+                   SELECT w.revision_id, count(*) AS total,
+                          string_agg(DISTINCT f.reason, ', ' ORDER BY f.reason) AS reasons
+                   FROM content_report f JOIN web_learning_attempts w ON w.id=f.attempt_id
+                   GROUP BY w.revision_id)
+               SELECT r.id,r.question_id,r.prompt,r.revision,r.difficulty,s.state,
+                      coalesce(f.total,0) AS reports, f.reasons
+               FROM content_revision r JOIN content_status s ON s.id=r.id
+               LEFT JOIN reports f ON f.revision_id=r.id
+               WHERE r.language='en'
+               ORDER BY (s.state IN ('retired','rejected')), reports DESC,r.id DESC
+               LIMIT 21 OFFSET %s""", (offset,)
+        ).fetchall()
+        return {"coverage": coverage, "items": items[:20], "more": len(items)>20}
+
+
+@router.post("/admin/content/{revision_id}")
+def moderate_content(revision_id: Annotated[int, ApiPath(ge=1, le=9223372036854775807)],
+                     payload: dict = Depends(json_body), actor: int = Depends(administrator),
+                     store: BrowserStore = Depends(get_browser_store)):
+    if set(payload) != {"action", "reason"} or payload["action"] not in ("retire", "reject"):
+        raise HTTPException(400, "Invalid moderation action.")
+    reason = text_field(payload, "reason", 500).strip()
+    if not reason:
+        raise HTTPException(400, "Give a reason for this decision.")
+    with Lessons(store.store).transaction(actor) as (conn, _):
+        Accounts._admin(conn, actor)
+        conn.execute("SELECT id FROM content_revision WHERE id=%s FOR UPDATE", (revision_id,))
+        row = conn.execute("SELECT state FROM content_status WHERE id=%s", (revision_id,)).fetchone()
+        allowed = ("approved",) if payload["action"] == "retire" else ("draft", "validated")
+        if not row or row["state"] not in allowed:
+            raise HTTPException(409, "Revision unavailable. Refresh and retry.")
+        conn.execute(
+            """INSERT INTO content_decision(revision_id, actor, action, reason)
+               VALUES (%s,%s,%s,%s)""",
+            (revision_id, f"account-{actor}", payload["action"], reason),
+        )
+        return {"ok": True}
+
+
 @router.get("/admin/accounts")
 def admin_accounts(offset: Annotated[int, Query(ge=0,le=100000)] = 0,
                    actor: int = Depends(administrator),
@@ -257,6 +311,17 @@ def start_lesson(payload: dict = Depends(json_body),
     return Lessons(store.store).start(user_id,payload.get("mode","adaptive"))
 
 
+@router.post("/lesson/{attempt_id}/report")
+def report_question(attempt_id: UUID, payload: dict = Depends(json_body),
+                    user_id: int = Depends(current_user_id),
+                    store: BrowserStore = Depends(get_browser_store)):
+    if set(payload) != {"reason"} or payload["reason"] not in (
+        "unclear", "incorrect", "difficulty", "coding", "language"
+    ):
+        raise HTTPException(400, "Select a report reason.")
+    return Lessons(store.store).report(user_id, attempt_id, payload["reason"])
+
+
 @router.post("/lesson/{attempt_id}/skip")
 def skip_lesson(attempt_id: UUID, payload: dict = Depends(json_body),
                 user_id: int = Depends(current_user_id),
@@ -275,7 +340,7 @@ def evaluate_lesson(attempt_id: UUID, payload: dict = Depends(json_body),
     answer = text_field(payload,"text",4000).strip()
     if not answer:
         raise HTTPException(400, "Write an answer first.")
-    return Lessons(store.store).submit(user_id,attempt_id,answer,payload.get("language"))
+    return Lessons(store.store).submit(user_id,attempt_id,answer,"en")
 
 
 @router.post("/preferences")
@@ -293,7 +358,7 @@ def tutor(attempt_id: UUID, payload: dict = Depends(json_body),
           user_id: int = Depends(current_user_id),
           store: BrowserStore = Depends(get_browser_store)):
     if set(payload)!={"mode","language","text","context"} or payload["mode"] not in (
-        "hint","ask","explain","exercise","translate") or payload["language"] not in ("en","bg"):
+        "hint","ask","explain","exercise") or payload["language"] not in ("en","bg"):
         raise HTTPException(400,"Invalid tutor request.")
     for key in ("text","context"):
         if not isinstance(payload[key],str) or len(payload[key])>2500 or "\x00" in payload[key]:
@@ -302,7 +367,7 @@ def tutor(attempt_id: UUID, payload: dict = Depends(json_body),
             text_field(payload,key,2500)
     if payload["mode"] == "ask" and not payload["text"].strip():
         raise HTTPException(400,"Enter your question.")
-    return Lessons(store.store).tutor(user_id,attempt_id,payload["mode"],payload["language"],payload["text"],payload["context"])
+    return Lessons(store.store).tutor(user_id,attempt_id,payload["mode"],"en",payload["text"],payload["context"])
 
 
 @router.get("/account/profile")

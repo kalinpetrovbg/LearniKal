@@ -334,6 +334,84 @@ class BrowserPostgresTests(unittest.TestCase):
         lesson = self.client.post("/web/lesson/start",headers=self.origin,json={}).json()
         self.assertEqual(lesson["question"]["question_id"],fresh.id)
 
+    def test_english_revisions_and_reports(self):
+        uid = self.browser.session_user_id(self.signup("alice"))
+        topic = self.store.create_topic(TopicInput(slug="python", name="Python"))
+        sub = self.store.create_subtopic(SubtopicInput(topic_id=topic.id, slug="lists", name="Lists"))
+        self.store.subscribe_topic(uid, topic.id)
+
+        def post(path, **body):
+            return self.client.post("/web/" + path, headers=self.origin, json=body)
+
+        def insert(conn, language, revision, approved=True):
+            rid = conn.execute(
+                """INSERT INTO content_revision(question_id,language,revision,difficulty,task,
+                   technology,prompt,reference,alternative,mistake,rubric)
+                   VALUES ('one',%s,%s,2,'predict','Python',%s,'private','alt','error','rules')
+                   RETURNING id""", (language, revision, f"What happens in example {revision}?")
+            ).fetchone()["id"]
+            if approved:
+                for action, actor in (("validate","system"),("endorse","first"),("approve","second")):
+                    conn.execute(
+                        """INSERT INTO content_decision(revision_id,actor,action,reason)
+                           VALUES (%s,%s,%s,'test')""", (rid, actor, action))
+            return rid
+
+        with self.store._connect() as conn:
+            for _ in range(2):
+                for name in ("content.sql", "lesson-content.sql"):
+                    conn.execute((ROOT / "deploy" / name).read_text(encoding="utf-8"))
+            conn.execute("INSERT INTO content_objective VALUES ('goal',%s,'Predict')", (sub.id,))
+            conn.execute("INSERT INTO content_question VALUES ('one','goal')")
+            insert(conn, "bg", 1)
+            insert(conn, "en", 1, False)
+        self.assertEqual(post("lesson/start").status_code, 409)
+        with self.store._connect() as conn:
+            first = insert(conn, "en", 2)
+        start = post("lesson/start").json()
+        self.assertEqual(start["question"]["revision_id"], first)
+        self.assertNotIn("private", str(start))
+        self.assertNotIn("rubric", start["question"])
+        path = "lesson/" + start["attempt_id"]
+        with self.store._connect() as conn:
+            second = insert(conn, "en", 3)
+        self.assertEqual(post("lesson/start").json(), start)
+        self.assertEqual(post(path+"/report",reason="other").status_code, 400)
+        for _ in range(2):
+            self.assertEqual(post(path+"/report",reason="coding").status_code, 200)
+        self.assertEqual(self.client.get("/web/admin/content").status_code, 403)
+        args = dict(language="bg", text="", context="")
+        self.assertEqual(post(path+"/tutor",mode="translate",**args).status_code, 400)
+        result = Evaluation(score=1, independence_score=3, clarity_score=3,
+                            completeness_score=3, feedback="Try again.")
+        with patch("learnikal.evaluator.enabled",return_value=True), \
+             patch("learnikal.evaluator.teach",return_value="Hint") as tutor, \
+             patch("learnikal.evaluator.evaluate",return_value=result) as grade:
+            self.assertEqual(post(path+"/tutor",mode="hint",**args).status_code, 200)
+            self.assertEqual(tutor.call_args.args[3], "en")
+            self.assertEqual(post(path+"/evaluate",language="bg", text="First.").status_code, 200)
+            self.assertEqual(grade.call_args.args[0], start["question"]["text"])
+            self.assertEqual(grade.call_args.kwargs["language"], "en")
+        overview = self.client.get("/web/learning").json()
+        self.assertEqual(overview["weak_questions"], 1)
+        self.assertEqual(overview["summary"]["distinct_questions"], 1)
+        self.assertEqual(overview["topics"][0]["question_count"], 1)
+        review = post("lesson/start",mode="review").json()
+        self.assertEqual(review["question"]["revision_id"], second)
+        admin = self.browser.session_user_id(self.signup("bob"))
+        self.assertEqual(post(path+"/report",reason="incorrect").status_code, 404)
+        with self.store._connect() as conn:
+            conn.execute("INSERT INTO web_administrator(user_id,email) VALUES (%s,'bob@example.com')",
+                         (admin,))
+        data = self.client.get("/web/admin/content").json()
+        self.assertEqual(data["coverage"][0]["starter"], 1)
+        self.assertEqual(data["items"][0]["reports"], 1)
+        self.assertEqual(data["items"][0]["id"], first)
+        target = f"admin/content/{second}"
+        self.assertEqual(post(target,action="approve",reason="test").status_code, 400)
+        self.assertEqual(post(target,action="retire",reason="obsolete").status_code, 200)
+        self.assertEqual(self.client.get("/web/admin/content").json()["coverage"][0]["available"], 0)
+
     def test_goal_progress_review_and_tutor(self):
         token=self.signup("alice")
         uid=self.browser.session_user_id(token)

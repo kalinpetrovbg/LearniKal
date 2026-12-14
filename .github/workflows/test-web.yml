@@ -35,6 +35,7 @@ jobs:
       - run: python -m unittest discover -s tests -p test_pilot.py
       - run: python -m unittest discover -s tests -p test_answer_policy.py
       - run: python -m unittest discover -s tests -p test_revisions.py
+      - run: python -m unittest discover -s tests -p test_migration.py
       - run: python -m unittest discover -s tests -p test_web.py
       - run: python -m unittest discover -s tests -p test_web_postgres.py
       - run: python -m unittest discover -s tests -p test_api.py

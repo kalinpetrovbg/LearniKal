@@ -273,6 +273,11 @@ function lessonControls(disabled) {
 }
 function showLesson(data) {
   resetHint(); lesson = data;
+  $("lesson-report").hidden = !data.question.revision_id;
+  $("lesson-report").open = false;
+  $("report-reason").selectedIndex = 0;
+  $("send-report").disabled = false;
+  $("report-result").textContent = "";
   $("lesson-panel").hidden = false; $("lesson-result").hidden = true;
   $("lesson-form").hidden = false; $("lesson-start").hidden = true; $("lesson-review").hidden=true; $("lesson-hint").hidden=!data.ai_enabled;
   $("lesson-answer").value = "";
@@ -301,6 +306,10 @@ async function startLesson(skip,mode="adaptive") {
       await lessonRequest("/web/lesson/" + lesson.attempt_id + "/skip", {});
       if (epoch !== lessonEpoch) return;
       $("lesson-answer").value = "";
+      $("lesson-panel").hidden = true;
+      $("lesson-start").hidden = false;
+      $("lesson-review").hidden = false;
+      lesson = null;
     }
     const data = await lessonRequest("/web/lesson/start", {mode});
     if (epoch === lessonEpoch && !dashboard.hidden) showLesson(data);
@@ -327,7 +336,7 @@ $("lesson-form").addEventListener("submit", async event => {
   lessonBusy = true; const epoch = lessonEpoch; lessonControls(true);
   $("lesson-message").textContent = tr("Evaluating your answer…");
   try {
-    const data = await lessonRequest("/web/lesson/" + lesson.attempt_id + "/evaluate", {text,language:portalLanguage});
+    const data = await lessonRequest("/web/lesson/" + lesson.attempt_id + "/evaluate", {text,language:"en"});
     if (epoch !== lessonEpoch || dashboard.hidden) return;
     $("lesson-answer").value = ""; $("lesson-form").hidden = true;
     const ratings = $("lesson-ratings"); ratings.replaceChildren();
@@ -355,7 +364,7 @@ async function requestHint(){
   try{
     const previous=$("lesson-hint-text").textContent;
     const context=previous?("Previous hint: "+previous).slice(-2500):"";
-    const data=await lessonRequest("/web/lesson/"+lesson.attempt_id+"/tutor",{mode:"hint",language:portalLanguage,text:"",context});
+    const data=await lessonRequest("/web/lesson/"+lesson.attempt_id+"/tutor",{mode:"hint",language:"en",text:"",context});
     if(epoch!==lessonEpoch||dashboard.hidden)return;
     $("lesson-hint-text").textContent=data.reply;
     $("lesson-hint-panel").hidden=false;
@@ -379,3 +388,20 @@ window.addEventListener("popstate", () => { showMode(modeFromPath()); refreshSes
 window.addEventListener("pageshow", event => { if (event.persisted) refreshSession(); });
 showMode(modeFromPath());
 refreshSession();
+
+$("send-report").addEventListener("click", async () => {
+  const current = lesson;
+  if (!current?.question.revision_id) return;
+  $("send-report").disabled = true;
+  try {
+    await lessonRequest("/web/lesson/" + current.attempt_id + "/report", {
+      reason: $("report-reason").value
+    });
+    if (lesson === current) $("report-result").textContent = tr("Report received.");
+  } catch (error) {
+    if (lesson === current) {
+      $("send-report").disabled = false;
+      $("report-result").textContent = error.message;
+    }
+  }
+});
