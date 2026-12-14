@@ -7,7 +7,7 @@ from contextlib import contextmanager
 import psycopg
 from fastapi import HTTPException
 
-from . import evaluator
+from . import content, evaluator
 from .postgres import StorageError
 from .question_selection import QuestionSelectionService
 
@@ -31,7 +31,11 @@ class Lessons:
             raise StorageError("Learning service unavailable") from exc
 
     @staticmethod
-    def question(conn, user_id, question_id):
+    def question(conn, user_id, question_id, revision_id=None):
+        if revision_id is not None:
+            return content.read(conn, user_id, revision_id)
+        if content.installed(conn):
+            return None
         return conn.execute(
             """SELECT q.id AS question_id, q.text, q.difficulty, q.topic_id, q.subtopic_id,
                       t.name AS topic_name, s.name AS subtopic_name
@@ -44,8 +48,9 @@ class Lessons:
 
     @staticmethod
     def fingerprint(q):
-        return hashlib.sha256(json.dumps([q[k] for k in ("question_id","text","difficulty",
-            "topic_id","subtopic_id")], ensure_ascii=False).encode()).digest()
+        identity = "revision_id" if "revision_id" in q else "question_id"
+        values = [q[k] for k in (identity, "text", "difficulty", "topic_id", "subtopic_id")]
+        return hashlib.sha256(json.dumps(values, ensure_ascii=False).encode()).digest()
 
     @staticmethod
     def attempt(conn, user_id, attempt_id):
@@ -65,16 +70,19 @@ class Lessons:
                    FROM web_learning_attempts WHERE user_id=%s
                    AND status IN ('pending','evaluating')""", (user_id,)
             ).fetchone()
+            reviewed = content.installed(conn)
             if row:
-                q = self.question(conn, user_id, row["question_id"])
+                q = self.question(conn, user_id, row["question_id"], row.get("revision_id"))
                 if q and self.fingerprint(q) == bytes(row["question_digest"]):
                     return {"attempt_id":str(row["id"]), "question":q, "ai_enabled":evaluator.enabled(),
                             "evaluating":row["status"]=="evaluating" and row["leased"],"mode":row["mode"]}
                 if (row["status"]=="evaluating" and row["leased"]) or self.tutoring(conn,row):
                     raise HTTPException(409, "Evaluation in progress. Try again shortly.")
                 conn.execute("UPDATE web_learning_attempts SET status='skipped', updated_at=now() WHERE id=%s", (row["id"],))
-            # The existing selector keeps the same difficulty and unanswered-question rules.
-            if mode == "review":
+            if reviewed:
+                revision_id = content.pick(conn, user_id, mode, self.store)
+                q = content.read(conn, user_id, revision_id, new=True)
+            elif mode == "review":
                 candidate = conn.execute(
                     """WITH latest AS (SELECT DISTINCT ON (question_id) question_id,score,created_at
                            FROM answers WHERE user_id=%s AND question_id IS NOT NULL
@@ -94,10 +102,11 @@ class Lessons:
             if not q:
                 raise HTTPException(409, "Question is no longer available. Try again.")
             attempt_id = uuid.uuid4()
+            key = "revision_id" if reviewed else "question_id"
             conn.execute(
-                """INSERT INTO web_learning_attempts(id,user_id,question_id,question_digest,status,mode)
-                   VALUES (%s,%s,%s,%s,'pending',%s)""",
-                (attempt_id,user_id,q["question_id"],self.fingerprint(q),mode),
+                f"""INSERT INTO web_learning_attempts(id,user_id,{key},question_digest,status,mode)
+                    VALUES (%s,%s,%s,%s,'pending',%s)""",
+                (attempt_id,user_id,q[key],self.fingerprint(q),mode),
             )
             return {"attempt_id":str(attempt_id), "question":q, "ai_enabled":evaluator.enabled(),"evaluating":False,"mode":mode}
 
@@ -106,6 +115,17 @@ class Lessons:
         return bool(row["tutor_lease"] and conn.execute(
             "SELECT %s::timestamptz > now() AS active",(row["tutor_lease_until"],)
         ).fetchone()["active"])
+
+    def report(self, user_id, attempt_id, reason):
+        with self.transaction(user_id) as (conn, _):
+            row = self.attempt(conn, user_id, attempt_id)
+            if not row.get("revision_id"):
+                raise HTTPException(409, "Only reviewed lessons can be reported.")
+            conn.execute(
+                """INSERT INTO content_report(attempt_id,reason)
+                   VALUES (%s,%s) ON CONFLICT DO NOTHING""", (attempt_id, reason)
+            )
+        return {"ok": True}
 
     def skip(self, user_id, attempt_id):
         with self.transaction(user_id) as (conn, _):
@@ -148,7 +168,7 @@ class Lessons:
                 raise HTTPException(409, "Evaluation in progress. Try again shortly.")
             if not evaluator.enabled():
                 raise HTTPException(503, "AI evaluation is not configured. Practice is available without scoring.")
-            q = self.question(conn,user_id,row["question_id"])
+            q = self.question(conn,user_id,row["question_id"], row.get("revision_id"))
             if not q or self.fingerprint(q) != bytes(row["question_digest"]):
                 raise HTTPException(409, "Question changed or is no longer available. Skip and start again.")
             conn.execute(
@@ -158,14 +178,14 @@ class Lessons:
         # Never hold a PostgreSQL transaction open during a paid provider request.
         try:
             result = evaluator.evaluate(q["text"],q["difficulty"],answer,
-                                        language=language,help_count=row["help_count"])
+                                        language="en",help_count=row["help_count"])
             with self.transaction(user_id) as (conn, _):
                 row = self.attempt(conn,user_id,attempt_id)
                 if row["status"] == "complete":
                     return self.saved_result(conn,row)
                 if row["status"] != "evaluating" or row["lease"] != lease:
                     raise HTTPException(409, "This evaluation attempt is no longer current.")
-                current = self.question(conn,user_id,row["question_id"])
+                current = self.question(conn,user_id,row["question_id"], row.get("revision_id"))
                 if not current or self.fingerprint(current) != bytes(row["question_digest"]):
                     raise HTTPException(409, "Question changed. Skip and start again.")
                 ratings = {k:getattr(result,k) for k in SCORE_FIELDS}
@@ -176,7 +196,7 @@ class Lessons:
                     """INSERT INTO answers(user_id,topic_id,subtopic_id,question_id,score,difficulty,
                        independence_score,clarity_score,completeness_score)
                        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
-                    (user_id,current["topic_id"],current["subtopic_id"],current["question_id"],
+                    (user_id,current["topic_id"],current["subtopic_id"],current.get("question_id"),
                      ratings["score"],current["difficulty"],ratings["independence_score"],
                      ratings["clarity_score"],ratings["completeness_score"])
                 ).fetchone()
@@ -199,11 +219,11 @@ class Lessons:
             graded = row["status"]=="complete"
             if row["status"] not in ("pending","complete") or self.tutoring(conn,row):
                 raise HTTPException(409,"Finish the current operation before asking the tutor.")
-            if not graded and mode not in ("hint","ask","translate"):
+            if not graded and mode not in ("hint","ask"):
                 raise HTTPException(409,"Submit your answer before requesting a solution or exercise.")
             if not evaluator.enabled():
                 raise HTTPException(503,"AI tutor is unavailable.")
-            q = self.question(conn,user_id,row["question_id"])
+            q = self.question(conn,user_id,row["question_id"], row.get("revision_id"))
             if not q or self.fingerprint(q)!=bytes(row["question_digest"]):
                 raise HTTPException(409,"Question is no longer available.")
             conn.execute("""UPDATE web_learning_attempts SET tutor_lease=%s,
@@ -211,14 +231,14 @@ class Lessons:
                 WHERE id=%s""",(lease,attempt_id))
         delivered = False
         try:
-            reply = evaluator.teach(q["text"],q["difficulty"],mode,language,text,context,graded)
+            reply = evaluator.teach(q["text"],q["difficulty"],mode,"en",text,context,graded)
             with self.transaction(user_id) as (conn,_):
                 row = self.attempt(conn,user_id,attempt_id)
                 if row["tutor_lease"]!=lease or row["status"] not in ("pending","complete"):
                     raise HTTPException(409,"Tutor request is no longer current.")
                 conn.execute("""UPDATE web_learning_attempts SET tutor_lease=NULL,tutor_lease_until=NULL,
                     help_count=help_count+%s WHERE id=%s""",
-                    (int(not graded and mode!="translate"),attempt_id))
+                    (int(not graded),attempt_id))
             delivered = True
             return {"reply":reply}
         except evaluator.EvaluationUnavailable:

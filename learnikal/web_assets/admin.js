@@ -107,3 +107,61 @@ $("retry-notices").addEventListener("click",async()=>{try{await request("/web/ad
 $("admin-logout").addEventListener("click",async()=>{try{await request("/web/logout",{});location.replace("/login")}catch(e){message(e.message)}});
 window.addEventListener("pageshow",e=>{if(e.persisted)location.reload()});
 load();
+
+let contentOffset = 0;
+async function loadContent(page) {
+  const status = $("content-status");
+  const controls = ["content-back", "content-more", "content-reload"];
+  controls.forEach(id => $(id).disabled = true);
+  $("content-list").replaceChildren();
+  status.textContent = "Loading...";
+  try {
+    const data = await request("/web/admin/content?offset=" + page);
+    contentOffset = page;
+    $("coverage").replaceChildren();
+    for (const row of data.coverage) {
+      const tr = node("tr");
+      for (const value of [row.topic, row.covered, row.available, row.starter]) {
+        tr.append(node("td", value));
+      }
+      $("coverage").append(tr);
+    }
+    status.textContent = data.items.length ? "" : "No revisions on this page.";
+    for (const row of data.items) {
+      const item = node("article");
+      item.append(node("strong", row.question_id + " / v" + row.revision + " / " + row.state),
+                  node("p", row.prompt),
+                  node("p", "Level " + row.difficulty + " / Reports " + row.reports +
+                    (row.reasons ? " (" + row.reasons + ")" : "")));
+      if (["approved", "draft", "validated"].includes(row.state)) {
+        const action = row.state === "approved" ? "retire" : "reject";
+        const decision = button(action === "retire" ? "Retire revision" : "Reject draft", async () => {
+          const reason = window.prompt("Why should we " + action + " this revision?");
+          if (!reason?.trim()) return;
+          decision.disabled = true;
+          try {
+            await request("/web/admin/content/" + row.id, {action, reason});
+            await loadContent(contentOffset);
+          } catch (error) {
+            decision.disabled = false;
+            status.textContent = error.message;
+          }
+        });
+        item.append(decision);
+      }
+      $("content-list").append(item, node("hr"));
+    }
+    $("content-back").disabled = page === 0;
+    $("content-more").disabled = !data.more;
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    $("content-reload").disabled = false;
+  }
+}
+$("content-panel").addEventListener("toggle", () => {
+  if ($("content-panel").open) loadContent(0);
+});
+$("content-back").onclick = () => loadContent(Math.max(0, contentOffset - 20));
+$("content-more").onclick = () => loadContent(contentOffset + 20);
+$("content-reload").onclick = () => loadContent(contentOffset);

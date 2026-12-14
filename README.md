@@ -25,6 +25,18 @@ Browser tests: python -m unittest discover -s tests -p test_web.py. The optional
 
 ### Browser learning and optional AI evaluation
 
+The deployed portal selects only approved English revisions from subscribed
+active topics. It pins the revision on each attempt. A newer approval changes
+future practice and review. Retirement invalidates the retired question.
+The machine API's legacy questions are separate from this pool. A fresh
+installation requires the portal migration. No pilot data is seeded.
+
+Learners can report a problem once per attempt using
+`POST /web/lesson/{attempt_id}/report`. The server stores a reason category
+and an attempt reference. The admin dashboard shows coverage, starter counts
+and reports. Administrators may reject drafts or retire approved revisions
+with a recorded reason. These controls cannot approve a draft.
+
 Start Learning uses POST /web/lesson/start to resume or create a session-owned question attempt. POST /web/lesson/{attempt_id}/skip skips without scoring; POST /web/lesson/{attempt_id}/evaluate accepts only the answer text. Attempt ownership, active catalog membership and question fingerprints are checked server-side. Evaluation reserves a short lease before calling the provider, then saves numeric ratings and the completed attempt in one database transaction. A completed retry returns the saved ratings without another provider call. If a provider call times out, a later retry can issue another provider request; the database still prevents duplicate scores for the same attempt. No answer text or feedback is persisted by LearniKal. Provider retention policies apply separately.
 
 Practice mode is available by default. To enable **billable** automatic evaluation, configure these in the existing protected EC2 environment file, never in GitHub or browser code:
@@ -170,7 +182,7 @@ The API tests use an in-memory fake store. PostgreSQL connectivity and productio
 
 ## Database
 
-[`schema.sql`](schema.sql) describes the complete PostgreSQL schema. The web deployment verifies the browser authentication tables. The reset detaches historical attempts and answers from removed questions and closes unfinished attempts without scoring. Historical grades remain visible. Review and adaptive difficulty use only linked active questions.
+[`schema.sql`](schema.sql) describes the base PostgreSQL schema. Run `deploy/migrate-web-auth.py` after installing the base schema to install authentication, content revisions and the English lesson pool. The reset detaches historical attempts and answers from removed questions and closes unfinished attempts without scoring. Historical grades remain visible. Review and adaptive difficulty use only linked active questions.
 
 ## Deployment
 
@@ -187,9 +199,9 @@ Because `main` deploys automatically, changes should be tested before they are p
 
 ### Learning experience
 
-The portal adds a persistent browser light/dark theme and English/Bulgarian interface and AI response preference. Catalog questions keep their original text; the tutor can translate on demand. Per-account daily goals (1–10), 14-day activity (UTC), topic score charts and recommendations use actual answer records. Review mode repeats subscribed active questions whose latest score is 0–2, without changing the existing adaptive selector. An unfinished attempt resumes first.
+The portal offers light and dark themes and an English or Bulgarian interface. All lessons, hints, explanations and grading feedback are in English. Older clients may send a language preference but it does not change the lesson. Per-account daily goals (1–10), 14-day activity (UTC), topic score charts and recommendations use actual answer records. Review mode repeats subscribed active questions whose latest score is 0–2, without changing the existing adaptive selector. An unfinished attempt resumes first.
 
-The AI tutor offers hints and follow-up questions before grading; after grading it can explain with examples, offer a fixed reflection question in the selected language. Chat and exercise text are temporary browser memory; no text is saved by LearniKal. Pre-grade hints and follow-ups lower the maximum independence rating to 3. Tutor and evaluation requests have no application-level request-count quota. Existing per-attempt concurrency protection prevents overlapping operations on the same question. The model cannot verify actual outside assistance. The tutor uses the existing configured model and key, not another provider.
+The AI tutor offers hints and follow-up questions before grading; after grading it can explain with examples, and offer a fixed reflection question in English. Chat and exercise text are temporary browser memory; no text is saved by LearniKal. Pre-grade hints and follow-ups lower the maximum independence rating to 3. Tutor and evaluation requests have no application-level request-count quota. Existing per-attempt concurrency protection prevents overlapping operations on the same question. The model cannot verify actual outside assistance. The tutor uses the existing configured model and key, not another provider.
 
 
 ### Account email verification and password recovery

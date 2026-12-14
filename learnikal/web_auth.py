@@ -3,8 +3,10 @@ import hashlib
 import secrets
 
 import psycopg
+
 from argon2.exceptions import InvalidHashError, VerificationError
 
+from . import content
 from .postgres import PASSWORD_HASHER, PostgresStore, StorageError, UserConflictError
 from .models import UserInput
 from .accounts import Accounts
@@ -211,7 +213,7 @@ class BrowserStore:
                        GROUP BY days.day ORDER BY days.day""", (user_id,)
                 ).fetchall()
                 goal = conn.execute("SELECT daily_goal FROM web_learning_preferences WHERE user_id=%s", (user_id,)).fetchone()
-                weak = conn.execute(
+                weak = content.overview(conn, user_id, topics, summary) if content.installed(conn) else conn.execute(
                     """WITH latest AS (SELECT DISTINCT ON (question_id) question_id,score
                            FROM answers WHERE user_id=%s AND question_id IS NOT NULL
                            ORDER BY question_id,created_at DESC,id DESC)

@@ -29,12 +29,16 @@ class AnswerPolicyTests(unittest.TestCase):
     def test_tutor_and_assessment(self, provider):
         for language in ("bg", "en"):
             reply = evaluator.teach("What happens?", 2, "exercise", language, "", "", True)
-            self.assertIn("свои думи" if language == "bg" else "own words", reply)
+            self.assertIn("own words", reply)
         provider.assert_not_called()
         provider.return_value = json.dumps({"reply": "Write a function to demonstrate."})
         with self.assertRaises(evaluator.EvaluationUnavailable):
             evaluator.teach("What happens?", 2, "ask", "en", "Explain", "", False)
         self.assertIn(ANSWER_POLICY, provider.call_args.args[0]["instructions"])
+        self.assertIn("Always reply in English", provider.call_args.args[0]["instructions"])
+        provider.return_value = json.dumps({"reply": "\u041e\u0442\u0433\u043e\u0432\u043e\u0440"})
+        with self.assertRaises(evaluator.EvaluationUnavailable):
+            evaluator.teach("What happens?", 2, "hint", "bg", "", "", False)
         result = dict(score=5, clarity_score=5, independence_score=5, completeness_score=5)
         provider.return_value = json.dumps(dict(result, feedback="Correct explanation."))
         self.assertEqual(evaluator.evaluate("What happens?", 2, "It stops.").score, 5)

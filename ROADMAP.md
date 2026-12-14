@@ -4,14 +4,12 @@
 
 ## Product goal
 
-A student should receive a specific, answerable question in the selected
-language, get consistent feedback and know which skill to practice next.
-English is the default question language. Bulgarian is an explicit choice.
-The interface language and the language used for practice can differ.
+A student should receive a specific, answerable question in English, get consistent feedback and know which skill to practice next.
+Lessons are English only. The interface may be English or Bulgarian.
 
 ## Permanent answer policy
 
-Every question, translation, follow-up, hint and assessment must allow a full
+Every question, follow-up, hint and assessment must allow a full
 answer in ordinary language. Never ask learners to write, complete, repair,
 execute or submit code, pseudocode, tests, commands or queries. Reading a
 supplied example and predicting a result is allowed. Assess reasoning and
@@ -80,30 +78,28 @@ Keep the first release small enough for a human to solve every item.
 sample and agree on the expected outcome. No unresolved ambiguity, missing
 rubric or failed code test can reach the learner. Publish only covered topics.
 
-## 2. Add versioned content and language selection
+## 2. Connect reviewed English lessons to the portal
 
-**Storage in staging.** [Revision storage](pilot/README.md#postgresql-staging)
-separates draft content, reviews and approved language variants. Production
-migration, lesson integration, reviewer authentication and admin UI are pending.
+The portal uses approved English revisions for new practice and review.
+A session keeps its revision across reloads. New approvals do not change
+an open question. The interface language never selects lesson content.
+Hints, explanations and grading feedback use English. No translation mode
+is available. A missing English question leaves the pool empty.
 
-- Give each objective a stable ID. Separate question identity, immutable
-  revisions and reviewed translations. Use draft, validated, approved,
-  rejected and retired states. Record the reviewer and reason for changes.
-- Pass the practice language through lesson start, adaptive selection,
-  review, hints and evaluation. Filter before choosing a topic or difficulty.
-  Never silently switch languages. Pin the displayed revision and language
-  to the attempt, including across reloads.
-- Make the question pool and coverage visible to administrators. Allow a
-  learner to flag an ambiguous, inaccurate or wrongly classified item.
+Learners can report unclear, incorrect, misclassified, non-English or
+coding-required questions. The admin panel shows topic coverage, starter
+counts and reported revisions. Decisions to reject or retire require a reason.
+Independent endorsement and approval remain restricted to trusted operators.
 
-**Exit check** Integration tests cover English and Bulgarian, missing
-translations, resumed attempts and review. A user cannot read a reference
-answer or rubric from the browser payload before answering.
+**Exit check** Integration tests cover exclusion of drafts and other languages,
+resuming an older version, weak-question review, ownership, reports, retirement
+and hidden scoring criteria. Verify the first human-reviewed batch with a new
+learner account before opening the pilot.
 
 ## 3. Generate candidates in the background
 
 Use versioned prompts for each subject and task type. Supply the objective,
-difficulty rubric, language, technical constraints and a small set of recent
+difficulty rubric, English-only policy, technical constraints and a small set of recent
 examples to avoid. Request structured output with the fields in phase 1.
 Generate ahead of demand for sparse pools. Serve approved questions from
 PostgreSQL. A provider outage must leave existing practice available.
@@ -129,7 +125,7 @@ and spaced review. Keep a path for exploring unfamiliar subjects.
 
 **Exit check** A learner who struggles with closures receives focused
 practice before harder decorator tasks. Old unlinked scores never count as
-evidence of mastery. Similar answers receive comparable scores across languages.
+evidence of mastery. Equivalent explanations receive comparable scores.
 
 ## 5. Expand only after measuring the pilot
 

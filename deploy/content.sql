@@ -1,4 +1,4 @@
--- Staging only. Apply separately from legacy portal migrations.
+-- Immutable question revisions. The portal migration installs no draft content.
 CREATE TABLE IF NOT EXISTS content_objective (
     id text PRIMARY KEY CHECK (btrim(id) <> ''),
     subtopic_id bigint NOT NULL REFERENCES subtopics(id),

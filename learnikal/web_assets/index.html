@@ -8,8 +8,8 @@
   <title>LearniKal — Learn smarter. Grow faster.</title>
   <link rel="icon" href="/portal-assets/logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/portal-assets/style.css?v=10">
-  <script defer src="/portal-assets/preferences.js?v=8"></script>
-  <script defer src="/portal-assets/app.js?v=11"></script>
+  <script defer src="/portal-assets/preferences.js?v=9"></script>
+  <script defer src="/portal-assets/app.js?v=12"></script>
 </head>
 <body>
   <header class="wrap header">
@@ -76,8 +76,23 @@
         <div class="lesson-head"><div><p class="eyebrow">ADAPTIVE PRACTICE</p><h2>Ready to learn?</h2><p class="muted">Practice questions from your selected topics, at your current skill level.</p></div><div class="lesson-actions"><button id="lesson-start" class="primary" type="button">Start learning →</button><button id="lesson-review" class="secondary" type="button">Review weak questions</button></div></div>
         <div id="lesson-panel" hidden>
           <p id="lesson-context" class="lesson-context"></p>
-          <h3 id="lesson-question" class="lesson-question"></h3>
-          <aside id="lesson-hint-panel" class="lesson-hint-panel" hidden aria-live="polite"><strong>Get a hint</strong><p id="lesson-hint-text"></p></aside>
+          <h3 lang="en" id="lesson-question" class="lesson-question"></h3>
+          <details id="lesson-report">
+            <summary>Report a question</summary>
+            <div class="lesson-actions">
+              <label for="report-reason">Reason</label>
+              <select id="report-reason">
+                <option value="unclear">Unclear wording</option>
+                <option value="incorrect">Incorrect information</option>
+                <option value="difficulty">Wrong difficulty</option>
+                <option value="coding">Requires writing code</option>
+                <option value="language">Question is not in English</option>
+              </select>
+              <button type="button" class="secondary compact" id="send-report">Send report</button>
+              <span id="report-result" role="status"></span>
+            </div>
+          </details>
+          <aside id="lesson-hint-panel" class="lesson-hint-panel" hidden aria-live="polite"><strong>Get a hint</strong><p lang="en" id="lesson-hint-text"></p></aside>
           <form id="lesson-form">
             <label for="lesson-answer">Your answer</label>
             <textarea id="lesson-answer" rows="7" maxlength="4000" required placeholder="Explain your reasoning in your own words."></textarea>
@@ -85,7 +100,7 @@
             <div class="lesson-actions"><button class="primary" id="lesson-evaluate" type="submit">Evaluate answer</button><button class="secondary" id="lesson-skip" type="button">Skip question</button><button class="secondary" id="lesson-hint" type="button">Get a hint</button></div>
           </form>
           <div id="lesson-result" hidden aria-live="polite">
-            <h3>Evaluation</h3><div id="lesson-ratings" class="lesson-ratings"></div><p id="lesson-feedback" class="lesson-feedback"></p>
+            <h3>Evaluation</h3><div id="lesson-ratings" class="lesson-ratings"></div><p lang="en" id="lesson-feedback" class="lesson-feedback"></p>
             <button type="button" class="primary" id="lesson-next">Next question →</button>
           </div>
 

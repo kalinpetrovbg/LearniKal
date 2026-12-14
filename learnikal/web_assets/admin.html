@@ -2,13 +2,26 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#f5f7fc"><title>LearniKal — Admin Dashboard</title>
 <link rel="icon" href="/portal-assets/logo.svg" type="image/svg+xml"><link rel="stylesheet" href="/portal-assets/style.css?v=9">
-<script defer src="/portal-assets/preferences.js?v=8"></script><script defer src="/admin-assets/admin.js?v=9"></script></head>
+<script defer src="/portal-assets/preferences.js?v=8"></script><script defer src="/admin-assets/admin.js?v=10"></script></head>
 <body><header class="wrap header"><a class="brand" href="/app"><img src="/portal-assets/logo.svg" alt="" width="42" height="42"><span>Learni<span>Kal</span></span></a>
 <nav><a class="profile-nav secondary compact" href="/app">Learning Dashboard</a><a class="profile-nav secondary compact" href="/profile">My Profile</a><label class="sr-only" for="language">Language</label><select id="language"><option value="en">EN</option><option value="bg">БГ</option></select><button id="theme-toggle" class="secondary compact" type="button">Dark mode</button><button id="admin-logout" class="secondary compact">Sign out</button></nav></header>
 <main class="wrap admin-page"><p class="eyebrow">PRIVATE ADMINISTRATION</p><h1>Admin Dashboard</h1>
 <p class="muted">Manage accounts, learning catalog and records. Changes affect live data.</p>
+<details class="card" id="content-panel">
+<summary>English lessons and reports</summary>
+<p class="muted">Coverage counts current approved revisions. New learners start at level 2.</p>
+<div class="admin-table-wrap"><table class="admin-table">
+<thead><tr><th>Topic</th><th>Subtopics covered</th><th>Available</th><th>Level 2</th></tr></thead>
+<tbody id="coverage"></tbody></table></div>
+<h2>Question revisions</h2>
+<p class="muted">Reported questions appear first within each group. Retiring a revision removes it from practice.</p>
+<p id="content-status" role="status"></p><div id="content-list"></div>
+<div class="lesson-actions"><button class="secondary" id="content-back">Previous</button>
+<button class="secondary" id="content-reload">Refresh</button>
+<button class="secondary" id="content-more">Next</button></div>
+</details>
 <div id="admin-tabs" class="admin-tabs" role="group" aria-label="Resources">
-<button class="secondary" data-resource="users">Users &amp; approvals</button><button class="secondary" data-resource="topics">Topics</button><button class="secondary" data-resource="subtopics">Subtopics</button><button class="secondary" data-resource="questions">Questions</button><button class="secondary" data-resource="instructions">Instructions</button><button class="secondary" data-resource="subscriptions">Subscriptions</button><button class="secondary" data-resource="answers">Answers</button>
+<button class="secondary" data-resource="users">Users &amp; approvals</button><button class="secondary" data-resource="topics">Topics</button><button class="secondary" data-resource="subtopics">Subtopics</button><button class="secondary" data-resource="questions">Legacy questions</button><button class="secondary" data-resource="instructions">Instructions</button><button class="secondary" data-resource="subscriptions">Subscriptions</button><button class="secondary" data-resource="answers">Answers</button>
 </div>
 <section class="card admin-controls"><h2 id="resource-title">Users &amp; approvals</h2>
 <div class="lesson-actions"><input id="admin-search" type="search" maxlength="100" placeholder="Search records" aria-label="Search records"><button id="admin-refresh" class="secondary">Refresh</button><button id="admin-new" class="primary">Add record</button></div>

@@ -39,7 +39,7 @@ server-side storage of solutions and an approved revision.
 
 Use a disposable PostgreSQL 16 or newer database with the existing schema,
 Python topic and pilot subtopics. Apply `deploy/content.sql` separately.
-The production deploy workflow does not apply it. From a trusted process
+The production migration installs the structure without importing the pilot. From a trusted process
 with a psycopg tuple-row connection, run the following inside a transaction.
 
 ```python
@@ -64,5 +64,5 @@ by the caller and require authenticated mapping before a web rollout.
 
 Filter `content_available` by exact language. It exposes the latest approved
 version without solutions. Retiring it does not restore an older version.
-A new draft leaves the last approval visible. The view is for staging only.
-Production still needs access controls, lesson integration and pinned attempts.
+A new draft leaves the last approval visible. The deployed portal uses the English-only
+`lesson_pool` view for new attempts and pins the revision until completion.
