@@ -25,6 +25,11 @@ topics, subtopics, subscriptions, attempts and answers were unchanged.
 The answer history check confirmed the original scores. The reset command
 was removed from the deployment workflow after verification.
 
+A separate [maintenance run](https://github.com/kalinpetrovbg/LearniKal/actions/runs/49321915817)
+cleared the test accounts' attempts and scores after the bank reset. A new
+database connection verified zero questions, attempts and answers, with
+account roles and access unchanged. Routine deployments retain learner history.
+
 - Inspect the live question count, dependencies and a digest of the current
   rows. Avoid exporting question text, answers or personal details.
 - Remove active and inactive legacy questions, CSV banks and their dedicated
