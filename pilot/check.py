@@ -3,12 +3,18 @@ import argparse
 import csv
 import hashlib
 import json
+import sys
 from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+if __package__ in (None, ""):
+    sys.path.insert(0, str(ROOT))
+
+from learnikal.answer_policy import require_plain_answer
+
 BANK = ROOT / "pilot/python.json"
-TASKS = {1: "recognize", 2: "apply", 3: "repair", 4: "design", 5: "defend"}
+TASKS = {1: "recognize", 2: "apply", 3: "diagnose", 4: "explain", 5: "defend"}
 
 
 def require(condition, detail):
@@ -17,8 +23,9 @@ def require(condition, detail):
 
 
 def validate(bank):
-    require(set(bank) == {"language", "version", "state", "objectives", "questions"},
+    require(set(bank) == {"language", "version", "state", "objectives", "questions", "response_mode"},
             "Unexpected bank fields")
+    require(bank["response_mode"] == "plain_language", "Only verbal responses are allowed")
     require((bank["language"], bank["version"], bank["state"]) == ("en", "3.11", "draft"),
             "Expected English Python 3.11 drafts")
     with (ROOT / "docs/subtopics-catalog.csv").open(encoding="utf-8-sig") as file:
@@ -40,6 +47,7 @@ def validate(bank):
         prompt = " ".join(q["prompt"].casefold().split())
         require(prompt.isascii() and len(prompt) >= 20 and prompt not in prompts,
                 f"Check language or duplicate text for {key}")
+        require_plain_answer(prompt)
         prompts.add(prompt)
     require(not remaining, f"Missing items {sorted(remaining)}")
     return hashlib.sha256(json.dumps(bank, sort_keys=True).encode()).hexdigest()
@@ -48,7 +56,7 @@ def validate(bank):
 def worksheet(bank, revision):
     # Rotate the slot across levels and objectives. Every reviewer gets the same tasks.
     lines = ["# Python 3.11 independent review", "", f"Bank SHA-256 `{revision}`", "",
-             "Reviewer ID and date", "", "Work independently. Record the result and reasoning",
+             "Reviewer ID and date", "", "Use plain language only. Work independently. Record the result and reasoning",
              "before comparing with the key. Flag any ambiguity or level mismatch.", ""]
     goals = sorted(bank["objectives"])
     for q in bank["questions"]:

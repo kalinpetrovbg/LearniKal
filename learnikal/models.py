@@ -1,6 +1,8 @@
 from datetime import datetime
 from typing import Literal
 
+from .answer_policy import require_plain_answer
+
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 
@@ -150,7 +152,7 @@ class QuestionInput(BaseModel):
         value = value.strip()
         if not value:
             raise ValueError("Must contain non-whitespace text")
-        return value
+        return require_plain_answer(value)
 
 
 class QuestionUpdate(BaseModel):
@@ -164,11 +166,11 @@ class QuestionUpdate(BaseModel):
     @classmethod
     def normalize_text(cls, value: str | None) -> str | None:
         if value is None:
-            return value
+            return None
         value = value.strip()
         if not value:
             raise ValueError("Must contain non-whitespace text")
-        return value
+        return require_plain_answer(value)
 
     @model_validator(mode="after")
     def require_update_field(self):

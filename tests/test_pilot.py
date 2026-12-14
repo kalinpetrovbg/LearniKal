@@ -8,6 +8,13 @@ class PilotTests(unittest.TestCase):
     def setUp(self):
         self.bank = json.loads(BANK.read_text(encoding="utf-8"))
 
+    def test_plain_language_only(self):
+        with self.assertRaises(ValueError):
+            validate(dict(self.bank, response_mode="code"))
+        self.bank["questions"][0]["prompt"] = "Write a Python function to add two integers."
+        with self.assertRaises(ValueError):
+            validate(self.bank)
+
     def test_blind_sample(self):
         revision = validate(self.bank)
         sheet = worksheet(self.bank, revision)

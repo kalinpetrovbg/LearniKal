@@ -9,6 +9,17 @@ language, get consistent feedback and know which skill to practice next.
 English is the default question language. Bulgarian is an explicit choice.
 The interface language and the language used for practice can differ.
 
+## Permanent answer policy
+
+Every question, translation, follow-up, hint and assessment must allow a full
+answer in ordinary language. Never ask learners to write, complete, repair,
+execute or submit code, pseudocode, tests, commands or queries. Reading a
+supplied example and predicting a result is allowed. Assess reasoning and
+outcomes without requiring syntax. Reject a task that violates this rule at
+any difficulty, even if its other quality checks pass. Apply the same rule to
+future generation prompts, reviews and automated approval. Pattern matching
+alone cannot certify a task as compliant.
+
 ## Why reset the bank?
 
 The previous import files contained 17,875 distinct questions. All contained
@@ -56,9 +67,9 @@ initial target is 150 reviewed items, including level 2 for new learners.
 |---|---|---|
 | 1 | Recognize a concept | Identify when Python evaluates a default argument. |
 | 2 | Apply it to a short example | Predict two calls to a function with a shared default list. |
-| 3 | Diagnose and repair a bug | Fix state leaking between requests and explain the cause. |
-| 4 | Design under constraints | Preserve deliberate sharing while isolating independent callers. |
-| 5 | Defend a design | Evaluate concurrency, compatibility and failure cases with tests. |
+| 3 | Diagnose a bug | Explain why state leaks between requests. |
+| 4 | Compare options | Explain when callers should share state. |
+| 5 | Defend a design | Explain concurrency risks and likely failure cases. |
 
 Each item needs a precise objective, language, difficulty, question type,
 technology version where relevant, reference solution, accepted alternatives,
@@ -98,7 +109,7 @@ Generate ahead of demand for sparse pools. Serve approved questions from
 PostgreSQL. A provider outage must leave existing practice available.
 
 Validate the schema, language, objective alignment, answerability and level.
-Check exact and semantic duplicates. Verify code in isolated workers with
+Check exact and semantic duplicates. Verify supplied examples internally in isolated workers with
 resource limits, no network and no credentials. Route disagreements and
 uncertain results to a reviewer. Cap retries and spend per batch. Record
 model and prompt versions, validation failures, cost and time per accepted item.

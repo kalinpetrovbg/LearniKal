@@ -2,7 +2,8 @@
 
 The JSON contains 150 English drafts for Python 3.11. Each ID identifies a
 catalog subtopic, objective, level and slot. The five levels cover recognition,
-application, repair, design and defense. Run each example in isolation with
+prediction, diagnosis, comparison and defense. Learners answer in words only. Never require code or pseudocode.
+For internal verification, run supplied examples in isolation with
 the named standard library modules imported. Treat inline function definitions
 as separate statements from the calls that follow.
 
