@@ -18,6 +18,13 @@ counts. Translating those templates would carry their ambiguity into English.
 
 ## 0. Remove the old bank
 
+**Completed on 14 December 2026.** The [production deployment](https://github.com/kalinpetrovbg/LearniKal/actions/runs/49319288139)
+removed all 20,437 questions, including 17,875 active and 2,562 inactive
+rows. A separate read after commit returned zero questions. Counts for users,
+topics, subtopics, subscriptions, attempts and answers were unchanged.
+The answer history check confirmed the original scores. The reset command
+was removed from the deployment workflow after verification.
+
 - Inspect the live question count, dependencies and a digest of the current
   rows. Avoid exporting question text, answers or personal details.
 - Remove active and inactive legacy questions, CSV banks and their dedicated
@@ -34,7 +41,7 @@ the old bank. New lessons remain unavailable until approved content exists.
 ## 1. Pilot a reviewed English bank
 
 Start with Python. Cover five subtopics with two distinct learning objectives
-each, three questions per objective and all five difficulty levels. The
+each and three questions per objective at each of the five difficulty levels. The
 initial target is 150 reviewed items, including level 2 for new learners.
 
 | Level | Observable task | Python example |

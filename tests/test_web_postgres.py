@@ -7,6 +7,7 @@ from unittest.mock import patch
 import psycopg
 from fastapi.testclient import TestClient
 
+from deploy.question_inventory import dependencies, inventory
 from learnikal.api import app
 from learnikal.models import AnswerInput, TopicInput, UserUpdate, SubtopicInput, QuestionInput
 from learnikal.evaluator import Evaluation, EvaluationUnavailable
@@ -16,6 +17,65 @@ from learnikal.web_auth import BrowserStore, digest
 
 DSN = os.getenv("LEARNIKAL_TEST_DATABASE_URL")
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def reset_history(conn):
+    # Compare every saved answer, including all scores. The question link
+    # and trigger-managed modification time change when a question is removed.
+    return conn.execute(
+        """SELECT (SELECT count(*) FROM users),
+                  (SELECT count(*) FROM topics),
+                  (SELECT count(*) FROM subtopics),
+                  (SELECT count(*) FROM user_topic_subscriptions),
+                  (SELECT count(*) FROM answers),
+                  (SELECT count(*) FROM web_learning_attempts),
+                  (SELECT md5(string_agg((to_jsonb(a) - 'question_id' - 'updated_at')::text,
+                                          ',' ORDER BY id)) FROM answers a)"""
+    ).fetchone()
+
+
+def reset(conn, expected):
+    """Replay the retired migration only in the isolated test schema."""
+    if not conn.execute("SELECT current_schema()").fetchone()[0].startswith("web_test_"):
+        raise RuntimeError("Expected an isolated test schema")
+    conn.execute("SET LOCAL lock_timeout = '4s'")
+    conn.execute("SET LOCAL statement_timeout = '60s'")
+    conn.execute("LOCK TABLE questions, answers, web_learning_attempts IN ACCESS EXCLUSIVE MODE")
+    total, active, digest = inventory(conn)
+    if not total:
+        return 0
+    count, enabled, segment = expected
+    if (total, active) != (count, enabled) or len(segment) < 40 or segment not in digest:
+        raise RuntimeError("Question bank changed. No reset performed.")
+    if dependencies(conn) != [("answers", "n"), ("web_learning_attempts", "c")]:
+        raise RuntimeError("Unexpected dependencies. No reset performed.")
+    busy = conn.execute(
+        """SELECT EXISTS (SELECT FROM web_learning_attempts
+           WHERE (status='evaluating' AND lease_until > now())
+              OR (tutor_lease IS NOT NULL AND tutor_lease_until > now()))"""
+    ).fetchone()[0]
+    if busy:
+        raise RuntimeError("Attempt in progress. No reset performed.")
+
+    before = reset_history(conn)
+    # Detach historical attempts before the existing cascading FK fires.
+    conn.execute("ALTER TABLE web_learning_attempts ALTER COLUMN question_id DROP NOT NULL")
+    conn.execute(
+        """UPDATE web_learning_attempts SET question_id=NULL,
+           status=CASE WHEN status IN ('pending','evaluating') THEN 'skipped' ELSE status END,
+           lease=NULL, lease_until=NULL, tutor_lease=NULL, tutor_lease_until=NULL
+           WHERE question_id IS NOT NULL"""
+    )
+    conn.execute(
+        """ALTER TABLE web_learning_attempts ADD CONSTRAINT attempt_open_question
+           CHECK (question_id IS NOT NULL OR status IN ('complete','skipped'))"""
+    )
+    removed = conn.execute("DELETE FROM questions").rowcount
+    if removed != total or conn.execute("SELECT EXISTS (SELECT FROM questions)").fetchone()[0]:
+        raise RuntimeError("Incomplete reset")
+    if reset_history(conn) != before:
+        raise RuntimeError("Unexpected changes to learner history")
+    return removed
 
 
 @unittest.skipUnless(DSN, "Set LEARNIKAL_TEST_DATABASE_URL to a disposable database")
@@ -219,9 +279,6 @@ class BrowserPostgresTests(unittest.TestCase):
 
 
     def test_retire_bank_without_losing_grades_or_attempts(self):
-        from deploy.question_inventory import inventory
-        from deploy.reset_question_bank import reset
-
         uid = self.browser.session_user_id(self.signup("student"))
         topic = self.store.create_topic(TopicInput(slug="python", name="Python"))
         sub = self.store.create_subtopic(SubtopicInput(topic_id=topic.id, slug="lists", name="Lists"))
