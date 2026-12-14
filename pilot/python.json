@@ -1,0 +1,919 @@
+{
+  "language": "en",
+  "version": "3.11",
+  "state": "draft",
+  "objectives": {
+    "functions.defaults": "Predict and control default argument lifetime",
+    "functions.binding": "Reason about positional and keyword binding",
+    "mutability.aliases": "Track aliases across mutation and rebinding",
+    "mutability.copying": "Choose the depth of a copy",
+    "iterators.exhaustion": "Predict consumption of one-shot iterators",
+    "iterators.lazy": "Bound work and memory in lazy pipelines",
+    "exception_handling.scope": "Limit the scope of exception handlers",
+    "exception_handling.propagation": "Preserve errors through cleanup and translation",
+    "context_managers.protocol": "Trace entry, exit and suppression in with blocks",
+    "context_managers.composition": "Combine managed resources with contextlib"
+  },
+  "questions": [
+    {
+      "id": "py.functions.defaults.1.1",
+      "objective": "functions.defaults",
+      "level": 1,
+      "prompt": "When is make() evaluated in def f(x=make())?"
+    },
+    {
+      "id": "py.functions.defaults.1.2",
+      "objective": "functions.defaults",
+      "level": 1,
+      "prompt": "Does f(None) use the default in def f(x=7)? Why?"
+    },
+    {
+      "id": "py.functions.defaults.1.3",
+      "objective": "functions.defaults",
+      "level": 1,
+      "prompt": "Two executions of def f(x=[]) inside a factory return two functions. How many default lists exist if both functions survive?"
+    },
+    {
+      "id": "py.functions.defaults.2.1",
+      "objective": "functions.defaults",
+      "level": 2,
+      "prompt": "n=2 precedes def f(x=n): return x. After n=9 what does f() return and why?"
+    },
+    {
+      "id": "py.functions.defaults.2.2",
+      "objective": "functions.defaults",
+      "level": 2,
+      "prompt": "Given `def push(v, a=[]): a.append(v); return len(a)`, predict the results of push(1), push(2, []), push(3) in order."
+    },
+    {
+      "id": "py.functions.defaults.2.3",
+      "objective": "functions.defaults",
+      "level": 2,
+      "prompt": "A global items=[] is used in def size(x=items): return len(x). After items.append(7) followed by items=[], predict size()."
+    },
+    {
+      "id": "py.functions.defaults.3.1",
+      "objective": "functions.defaults",
+      "level": 3,
+      "prompt": "A timestamp default of time.time() repeats across requests. Repair it while allowing explicit zero."
+    },
+    {
+      "id": "py.functions.defaults.3.2",
+      "objective": "functions.defaults",
+      "level": 3,
+      "prompt": "A handler mutates opts={'tags': []} after copying it with opts.copy(). Explain the leak and fix it."
+    },
+    {
+      "id": "py.functions.defaults.3.3",
+      "objective": "functions.defaults",
+      "level": 3,
+      "prompt": "A logger uses out=out or [] and loses entries intended for a caller's empty list. Fix it and explain."
+    },
+    {
+      "id": "py.functions.defaults.4.1",
+      "objective": "functions.defaults",
+      "level": 4,
+      "prompt": "Design a parameter where omission inherits a setting, None disables it and 0 is valid."
+    },
+    {
+      "id": "py.functions.defaults.4.2",
+      "objective": "functions.defaults",
+      "level": 4,
+      "prompt": "Design a factory producing independent counters whose calls share state only within one returned function."
+    },
+    {
+      "id": "py.functions.defaults.4.3",
+      "objective": "functions.defaults",
+      "level": 4,
+      "prompt": "Design a cache argument with fresh storage by default and optional caller-owned sharing. Preserve an empty supplied dict."
+    },
+    {
+      "id": "py.functions.defaults.5.1",
+      "objective": "functions.defaults",
+      "level": 5,
+      "prompt": "A public API changes from a shared default buffer to per-call buffers. Defend a transition and tests for callers relying on sharing."
+    },
+    {
+      "id": "py.functions.defaults.5.2",
+      "objective": "functions.defaults",
+      "level": 5,
+      "prompt": "A service wants shared memoization across threads but independent request options. Defend ownership and test concurrent misses for one key."
+    },
+    {
+      "id": "py.functions.defaults.5.3",
+      "objective": "functions.defaults",
+      "level": 5,
+      "prompt": "An API accepts every JSON value including null. Compare a string marker and a private sentinel for omitted fields across a JSON boundary. Give regression tests."
+    },
+    {
+      "id": "py.functions.binding.1.1",
+      "objective": "functions.binding",
+      "level": 1,
+      "prompt": "In def f(a, /, b), which argument must be positional?"
+    },
+    {
+      "id": "py.functions.binding.1.2",
+      "objective": "functions.binding",
+      "level": 1,
+      "prompt": "What type does rest have inside def f(*rest) called with no arguments?"
+    },
+    {
+      "id": "py.functions.binding.1.3",
+      "objective": "functions.binding",
+      "level": 1,
+      "prompt": "What does the bare star require in def send(msg, *, urgent)?"
+    },
+    {
+      "id": "py.functions.binding.2.1",
+      "objective": "functions.binding",
+      "level": 2,
+      "prompt": "For `def f(a, /, **kw): return kw`, what does f(1, a=2) return?"
+    },
+    {
+      "id": "py.functions.binding.2.2",
+      "objective": "functions.binding",
+      "level": 2,
+      "prompt": "Given `def f(a, b=3, *xs): return b, xs`, evaluate f(*[1,2,4,5])."
+    },
+    {
+      "id": "py.functions.binding.2.3",
+      "objective": "functions.binding",
+      "level": 2,
+      "prompt": "Does def f(x, *, y=1) accept f(3, **{'y': 0})? Give both bindings."
+    },
+    {
+      "id": "py.functions.binding.3.1",
+      "objective": "functions.binding",
+      "level": 3,
+      "prompt": "Why does f(1, x=2) fail for def f(x, y)? Repair it keeping 1 bound to x and 2 to y."
+    },
+    {
+      "id": "py.functions.binding.3.2",
+      "objective": "functions.binding",
+      "level": 3,
+      "prompt": "A wrapper passes timeout=5 and **opts containing timeout. Fix the collision so callers win."
+    },
+    {
+      "id": "py.functions.binding.3.3",
+      "objective": "functions.binding",
+      "level": 3,
+      "prompt": "A wrapper forwards f(args, kwargs) but must preserve a mixed call. Diagnose and fix."
+    },
+    {
+      "id": "py.functions.binding.4.1",
+      "objective": "functions.binding",
+      "level": 4,
+      "prompt": "Design a signature with a positional-only path, optional encoding and mandatory keyword-only errors policy."
+    },
+    {
+      "id": "py.functions.binding.4.2",
+      "objective": "functions.binding",
+      "level": 4,
+      "prompt": "Design a function taking any number of readings plus a required named unit. Reject unnamed units by binding."
+    },
+    {
+      "id": "py.functions.binding.4.3",
+      "objective": "functions.binding",
+      "level": 4,
+      "prompt": "Allow metadata with a key named name alongside a required positional name. Show a call and signature."
+    },
+    {
+      "id": "py.functions.binding.5.1",
+      "objective": "functions.binding",
+      "level": 5,
+      "prompt": "A library wants to rename a positional-or-keyword parameter without breaking keyword clients. Defend a migration and conflict tests."
+    },
+    {
+      "id": "py.functions.binding.5.2",
+      "objective": "functions.binding",
+      "level": 5,
+      "prompt": "Compare binding via inspect.signature(fn).bind and catching TypeError after execution for validating a plugin. Test an internal TypeError."
+    },
+    {
+      "id": "py.functions.binding.5.3",
+      "objective": "functions.binding",
+      "level": 5,
+      "prompt": "A wrapper adds a debug keyword but wrapped functions may already accept debug. Defend a collision-free API and test forwarding."
+    },
+    {
+      "id": "py.mutability.aliases.1.1",
+      "objective": "mutability.aliases",
+      "level": 1,
+      "prompt": "Does b=a allocate a second list when a is a list?"
+    },
+    {
+      "id": "py.mutability.aliases.1.2",
+      "objective": "mutability.aliases",
+      "level": 1,
+      "prompt": "Which changes an existing list in place, a.clear() or a=[]?"
+    },
+    {
+      "id": "py.mutability.aliases.1.3",
+      "objective": "mutability.aliases",
+      "level": 1,
+      "prompt": "Can a tuple contain a list whose length changes? Explain."
+    },
+    {
+      "id": "py.mutability.aliases.2.1",
+      "objective": "mutability.aliases",
+      "level": 2,
+      "prompt": "For a=[1] and b=a, what is b after a += [2]?"
+    },
+    {
+      "id": "py.mutability.aliases.2.2",
+      "objective": "mutability.aliases",
+      "level": 2,
+      "prompt": "For a=[1] and b=a, what is b after a=a+[2]?"
+    },
+    {
+      "id": "py.mutability.aliases.2.3",
+      "objective": "mutability.aliases",
+      "level": 2,
+      "prompt": "t=([],) is followed by t[0].append(2). What is t now?"
+    },
+    {
+      "id": "py.mutability.aliases.3.1",
+      "objective": "mutability.aliases",
+      "level": 3,
+      "prompt": "A grid built with [[0]*3]*2 changes both rows on one assignment. Repair its construction."
+    },
+    {
+      "id": "py.mutability.aliases.3.2",
+      "objective": "mutability.aliases",
+      "level": 3,
+      "prompt": "After xs=xs.sort(), xs cannot be iterated. Explain and repair it while keeping the original unsorted."
+    },
+    {
+      "id": "py.mutability.aliases.3.3",
+      "objective": "mutability.aliases",
+      "level": 3,
+      "prompt": "A helper assigns data=[] to clear a caller's list but the caller still sees old values. Fix it."
+    },
+    {
+      "id": "py.mutability.aliases.4.1",
+      "objective": "mutability.aliases",
+      "level": 4,
+      "prompt": "Replace all values of a shared list with their squares while preserving identity and computing before mutation."
+    },
+    {
+      "id": "py.mutability.aliases.4.2",
+      "objective": "mutability.aliases",
+      "level": 4,
+      "prompt": "Design a read-only snapshot of a caller's list of integers that survives future appends."
+    },
+    {
+      "id": "py.mutability.aliases.4.3",
+      "objective": "mutability.aliases",
+      "level": 4,
+      "prompt": "Normalize each row of a grid into an independent list, even when two inputs alias. Keep cell objects shared."
+    },
+    {
+      "id": "py.mutability.aliases.5.1",
+      "objective": "mutability.aliases",
+      "level": 5,
+      "prompt": "A registry exposes a live list of callbacks. Defend snapshot versus live iteration if a callback unregisters itself. Give tests."
+    },
+    {
+      "id": "py.mutability.aliases.5.2",
+      "objective": "mutability.aliases",
+      "level": 5,
+      "prompt": "Two threads can replace or read a list of settings. Design consistent snapshots without locking during downstream work. Test for mixed versions."
+    },
+    {
+      "id": "py.mutability.aliases.5.3",
+      "objective": "mutability.aliases",
+      "level": 5,
+      "prompt": "A legacy API promises aliases observe updates. Compare rebinding with slice replacement when conversion can fail halfway. Specify failure tests."
+    },
+    {
+      "id": "py.mutability.copying.1.1",
+      "objective": "mutability.copying",
+      "level": 1,
+      "prompt": "Which container does dict.copy() duplicate?"
+    },
+    {
+      "id": "py.mutability.copying.1.2",
+      "objective": "mutability.copying",
+      "level": 1,
+      "prompt": "For a built-in list of lists, does xs[:] copy inner lists?"
+    },
+    {
+      "id": "py.mutability.copying.1.3",
+      "objective": "mutability.copying",
+      "level": 1,
+      "prompt": "Which standard library function recursively copies ordinary nested lists?"
+    },
+    {
+      "id": "py.mutability.copying.2.1",
+      "objective": "mutability.copying",
+      "level": 2,
+      "prompt": "a=[[1]] and b=a.copy(). After b[0].append(2), what is a?"
+    },
+    {
+      "id": "py.mutability.copying.2.2",
+      "objective": "mutability.copying",
+      "level": 2,
+      "prompt": "a={'x':[1]} and b=a.copy(). After b['x']=[], what is a['x']?"
+    },
+    {
+      "id": "py.mutability.copying.2.3",
+      "objective": "mutability.copying",
+      "level": 2,
+      "prompt": "For x=[] and y=copy.deepcopy([x,x]), evaluate y[0] is y[1] and y[0] is x separately."
+    },
+    {
+      "id": "py.mutability.copying.3.1",
+      "objective": "mutability.copying",
+      "level": 3,
+      "prompt": "A copy made with list(records) leaks edits to each record's top-level price. Fix it for plain dictionaries."
+    },
+    {
+      "id": "py.mutability.copying.3.2",
+      "objective": "mutability.copying",
+      "level": 3,
+      "prompt": "A tree clone recurses forever on a list containing itself. Explain and replace the clone for built-in lists."
+    },
+    {
+      "id": "py.mutability.copying.3.3",
+      "objective": "mutability.copying",
+      "level": 3,
+      "prompt": "A config merge overwrites sibling keys under db when only db.port should change. Repair it without mutating input."
+    },
+    {
+      "id": "py.mutability.copying.4.1",
+      "objective": "mutability.copying",
+      "level": 4,
+      "prompt": "Copy a record with an independent tags list and a shared connection object. Avoid copying any connection state."
+    },
+    {
+      "id": "py.mutability.copying.4.2",
+      "objective": "mutability.copying",
+      "level": 4,
+      "prompt": "Build a snapshot of a dict mapping strings to lists of integers. Require both levels to resist mutation via the snapshot."
+    },
+    {
+      "id": "py.mutability.copying.4.3",
+      "objective": "mutability.copying",
+      "level": 4,
+      "prompt": "Design a copy-on-write update to one cell in a list of lists. Allocate only one new row and one outer list."
+    },
+    {
+      "id": "py.mutability.copying.5.1",
+      "objective": "mutability.copying",
+      "level": 5,
+      "prompt": "Compare deep copy and selective copying for a million-row table with one edit. State a sharing invariant and tests."
+    },
+    {
+      "id": "py.mutability.copying.5.2",
+      "objective": "mutability.copying",
+      "level": 5,
+      "prompt": "A custom graph copier must preserve cycles and repeated edges. Defend its traversal and give identity tests."
+    },
+    {
+      "id": "py.mutability.copying.5.3",
+      "objective": "mutability.copying",
+      "level": 5,
+      "prompt": "A snapshot includes a mutable cache and an open file. Decide which state to copy or exclude and test cleanup ownership."
+    },
+    {
+      "id": "py.iterators.exhaustion.1.1",
+      "objective": "iterators.exhaustion",
+      "level": 1,
+      "prompt": "What exception signals normal exhaustion to next(it)?"
+    },
+    {
+      "id": "py.iterators.exhaustion.1.2",
+      "objective": "iterators.exhaustion",
+      "level": 1,
+      "prompt": "For a conforming iterator it, what is iter(it) is it?"
+    },
+    {
+      "id": "py.iterators.exhaustion.1.3",
+      "objective": "iterators.exhaustion",
+      "level": 1,
+      "prompt": "Does iter([1,2]) immediately consume the first item?"
+    },
+    {
+      "id": "py.iterators.exhaustion.2.1",
+      "objective": "iterators.exhaustion",
+      "level": 2,
+      "prompt": "it=iter([2,4,6]). After next(it), what is sum(it)?"
+    },
+    {
+      "id": "py.iterators.exhaustion.2.2",
+      "objective": "iterators.exhaustion",
+      "level": 2,
+      "prompt": "For it=iter([]), evaluate next(it, 9) twice."
+    },
+    {
+      "id": "py.iterators.exhaustion.2.3",
+      "objective": "iterators.exhaustion",
+      "level": 2,
+      "prompt": "it=iter([0,2,3]). After any(it), what does list(it) return?"
+    },
+    {
+      "id": "py.iterators.exhaustion.3.1",
+      "objective": "iterators.exhaustion",
+      "level": 3,
+      "prompt": "A report calls sum(it) then len(list(it)) and reports zero items. Repair it for a large stream."
+    },
+    {
+      "id": "py.iterators.exhaustion.3.2",
+      "objective": "iterators.exhaustion",
+      "level": 3,
+      "prompt": "A loop uses while (x := next(it, None)) and stops on 0. Keep all values including None."
+    },
+    {
+      "id": "py.iterators.exhaustion.3.3",
+      "objective": "iterators.exhaustion",
+      "level": 3,
+      "prompt": "A debug print of list(it) empties production input. Preserve processing and log each item only as consumed."
+    },
+    {
+      "id": "py.iterators.exhaustion.4.1",
+      "objective": "iterators.exhaustion",
+      "level": 4,
+      "prompt": "Design a function returning the first matching value from a stream without reading further. Raise LookupError on failure."
+    },
+    {
+      "id": "py.iterators.exhaustion.4.2",
+      "objective": "iterators.exhaustion",
+      "level": 4,
+      "prompt": "Inspect the first element of a nonempty iterator and pass a full lazy sequence downstream without rewinding."
+    },
+    {
+      "id": "py.iterators.exhaustion.4.3",
+      "objective": "iterators.exhaustion",
+      "level": 4,
+      "prompt": "Determine whether a stream has exactly one item while reading at most two. Values can be any JSON value."
+    },
+    {
+      "id": "py.iterators.exhaustion.5.1",
+      "objective": "iterators.exhaustion",
+      "level": 5,
+      "prompt": "A validation pass must finish before writing any output for a non-rewindable large input. Compare buffering in RAM and spooling. Specify failure tests."
+    },
+    {
+      "id": "py.iterators.exhaustion.5.2",
+      "objective": "iterators.exhaustion",
+      "level": 5,
+      "prompt": "Defend a contract for two consumers of one infinite stream when one may stall. Compare tee with bounded queues and test lag."
+    },
+    {
+      "id": "py.iterators.exhaustion.5.3",
+      "objective": "iterators.exhaustion",
+      "level": 5,
+      "prompt": "A retryable import takes an iterator and may fail after 50 rows. Design replay without duplicate committed rows. Give a failure test."
+    },
+    {
+      "id": "py.iterators.lazy.1.1",
+      "objective": "iterators.lazy",
+      "level": 1,
+      "prompt": "Does map(f, xs) call f immediately for a list xs?"
+    },
+    {
+      "id": "py.iterators.lazy.1.2",
+      "objective": "iterators.lazy",
+      "level": 1,
+      "prompt": "Which returns a lazy iterator, sorted(xs) or reversed(xs) for a list?"
+    },
+    {
+      "id": "py.iterators.lazy.1.3",
+      "objective": "iterators.lazy",
+      "level": 1,
+      "prompt": "What does the stop argument limit in itertools.islice(it, 5)?"
+    },
+    {
+      "id": "py.iterators.lazy.2.1",
+      "objective": "iterators.lazy",
+      "level": 2,
+      "prompt": "What is list(zip([1,2], ['a'])) with default settings?"
+    },
+    {
+      "id": "py.iterators.lazy.2.2",
+      "objective": "iterators.lazy",
+      "level": 2,
+      "prompt": "Evaluate list(itertools.islice(itertools.count(3,2), 3))."
+    },
+    {
+      "id": "py.iterators.lazy.2.3",
+      "objective": "iterators.lazy",
+      "level": 2,
+      "prompt": "How many predicate calls does next(filter(lambda x: x>2, [0,2,4,6])) make?"
+    },
+    {
+      "id": "py.iterators.lazy.3.1",
+      "objective": "iterators.lazy",
+      "level": 3,
+      "prompt": "list(itertools.count())[:5] never finishes. Fix it without building an unbounded list."
+    },
+    {
+      "id": "py.iterators.lazy.3.2",
+      "objective": "iterators.lazy",
+      "level": 3,
+      "prompt": "A pairwise import silently drops trailing unmatched records using zip. Make unequal lengths raise when fully consumed."
+    },
+    {
+      "id": "py.iterators.lazy.3.3",
+      "objective": "iterators.lazy",
+      "level": 3,
+      "prompt": "A pipeline uses map(print, rows) as a statement but prints nothing. Repair it with bounded memory."
+    },
+    {
+      "id": "py.iterators.lazy.4.1",
+      "objective": "iterators.lazy",
+      "level": 4,
+      "prompt": "Yield the first ten even readings lazily from a potentially infinite input. Explain when it may wait forever."
+    },
+    {
+      "id": "py.iterators.lazy.4.2",
+      "objective": "iterators.lazy",
+      "level": 4,
+      "prompt": "Design a lazy running sum including an initial zero for an empty iterable."
+    },
+    {
+      "id": "py.iterators.lazy.4.3",
+      "objective": "iterators.lazy",
+      "level": 4,
+      "prompt": "Produce adjacent overlapping pairs from one pass without storing all items. Define behavior on a singleton."
+    },
+    {
+      "id": "py.iterators.lazy.5.1",
+      "objective": "iterators.lazy",
+      "level": 5,
+      "prompt": "Design top ten selection from a huge finite integer stream. Compare sorting costs and test duplicates and short inputs."
+    },
+    {
+      "id": "py.iterators.lazy.5.2",
+      "objective": "iterators.lazy",
+      "level": 5,
+      "prompt": "A lazy filter feeds a service promising at most 1000 input reads per request and up to 20 results. Defend operator order and test sparse data."
+    },
+    {
+      "id": "py.iterators.lazy.5.3",
+      "objective": "iterators.lazy",
+      "level": 5,
+      "prompt": "A streaming join uses zip(strict=True) and writes each pair before validation ends. Defend an all-or-nothing alternative and a late mismatch test."
+    },
+    {
+      "id": "py.exception_handling.scope.1.1",
+      "objective": "exception_handling.scope",
+      "level": 1,
+      "prompt": "Which clause runs after a try suite completes normally without returning, else or except?"
+    },
+    {
+      "id": "py.exception_handling.scope.1.2",
+      "objective": "exception_handling.scope",
+      "level": 1,
+      "prompt": "Does except LookupError catch KeyError?"
+    },
+    {
+      "id": "py.exception_handling.scope.1.3",
+      "objective": "exception_handling.scope",
+      "level": 1,
+      "prompt": "Which matching handler runs if both ValueError and Exception match?"
+    },
+    {
+      "id": "py.exception_handling.scope.2.1",
+      "objective": "exception_handling.scope",
+      "level": 2,
+      "prompt": "Which handler runs for int('x') when except Exception precedes except ValueError?"
+    },
+    {
+      "id": "py.exception_handling.scope.2.2",
+      "objective": "exception_handling.scope",
+      "level": 2,
+      "prompt": "A try suite reads {}['id'] before calling int('x'). Which exception reaches its handlers?"
+    },
+    {
+      "id": "py.exception_handling.scope.2.3",
+      "objective": "exception_handling.scope",
+      "level": 2,
+      "prompt": "A function returns 4 inside try and has an else that returns 5. With a matching except clause unused, what is returned?"
+    },
+    {
+      "id": "py.exception_handling.scope.3.1",
+      "objective": "exception_handling.scope",
+      "level": 3,
+      "prompt": "A parser catches ValueError around both int(raw) and save(n). Storage errors appear as invalid input. Repair the boundary."
+    },
+    {
+      "id": "py.exception_handling.scope.3.2",
+      "objective": "exception_handling.scope",
+      "level": 3,
+      "prompt": "An empty list lookup xs[0] escapes except KeyError. Correct the handler without masking type errors."
+    },
+    {
+      "id": "py.exception_handling.scope.3.3",
+      "objective": "exception_handling.scope",
+      "level": 3,
+      "prompt": "A bare except swallows Ctrl+C during parsing. Restrict recovery to invalid integer strings."
+    },
+    {
+      "id": "py.exception_handling.scope.4.1",
+      "objective": "exception_handling.scope",
+      "level": 4,
+      "prompt": "Read a required mapping key with a fallback only for absence. Preserve an explicit None value."
+    },
+    {
+      "id": "py.exception_handling.scope.4.2",
+      "objective": "exception_handling.scope",
+      "level": 4,
+      "prompt": "Design a batch parser that skips malformed integer strings but records line numbers and preserves valid zeroes."
+    },
+    {
+      "id": "py.exception_handling.scope.4.3",
+      "objective": "exception_handling.scope",
+      "level": 4,
+      "prompt": "Treat a missing config file as empty while propagating permission and decoding errors. Scope the handler precisely."
+    },
+    {
+      "id": "py.exception_handling.scope.5.1",
+      "objective": "exception_handling.scope",
+      "level": 5,
+      "prompt": "A retry loop catches every Exception around download and parse. Defend a bounded policy and tests for permanent errors."
+    },
+    {
+      "id": "py.exception_handling.scope.5.2",
+      "objective": "exception_handling.scope",
+      "level": 5,
+      "prompt": "A plugin framework isolates ordinary plugin failures while letting shutdown propagate. Defend the handler boundary and tests."
+    },
+    {
+      "id": "py.exception_handling.scope.5.3",
+      "objective": "exception_handling.scope",
+      "level": 5,
+      "prompt": "A validation API must report multiple field failures on Python 3.11. Compare a list of issues and ExceptionGroup. Specify tests for unexpected faults."
+    },
+    {
+      "id": "py.exception_handling.propagation.1.1",
+      "objective": "exception_handling.propagation",
+      "level": 1,
+      "prompt": "What does bare raise do inside an active except block?"
+    },
+    {
+      "id": "py.exception_handling.propagation.1.2",
+      "objective": "exception_handling.propagation",
+      "level": 1,
+      "prompt": "Which attribute holds the explicit cause set by raise A() from b?"
+    },
+    {
+      "id": "py.exception_handling.propagation.1.3",
+      "objective": "exception_handling.propagation",
+      "level": 1,
+      "prompt": "Which clause normally runs on both return and exception from try?"
+    },
+    {
+      "id": "py.exception_handling.propagation.2.1",
+      "objective": "exception_handling.propagation",
+      "level": 2,
+      "prompt": "A try returns 3 and finally appends 'done' to a list. What result and side effect occur?"
+    },
+    {
+      "id": "py.exception_handling.propagation.2.2",
+      "objective": "exception_handling.propagation",
+      "level": 2,
+      "prompt": "A handler catches KeyError as e and raises ValueError('bad') from e. What type does the caller catch and what is its cause?"
+    },
+    {
+      "id": "py.exception_handling.propagation.2.3",
+      "objective": "exception_handling.propagation",
+      "level": 2,
+      "prompt": "A try raises ValueError and finally raises RuntimeError. Which escapes and where is the first error recorded?"
+    },
+    {
+      "id": "py.exception_handling.propagation.3.1",
+      "objective": "exception_handling.propagation",
+      "level": 3,
+      "prompt": "A finally block returns True even when saving fails. Explain and repair it."
+    },
+    {
+      "id": "py.exception_handling.propagation.3.2",
+      "objective": "exception_handling.propagation",
+      "level": 3,
+      "prompt": "A handler logs an exception then uses raise e and adds a traceback frame. Preserve the original traceback when propagating."
+    },
+    {
+      "id": "py.exception_handling.propagation.3.3",
+      "objective": "exception_handling.propagation",
+      "level": 3,
+      "prompt": "A converter replaces a parsing error with a domain error but diagnostics require an explicit cause. Show the fix."
+    },
+    {
+      "id": "py.exception_handling.propagation.4.1",
+      "objective": "exception_handling.propagation",
+      "level": 4,
+      "prompt": "Design a wrapper logging failures once while preserving their types and letting successful values through."
+    },
+    {
+      "id": "py.exception_handling.propagation.4.2",
+      "objective": "exception_handling.propagation",
+      "level": 4,
+      "prompt": "Release an acquired lock even on early return without releasing it when acquisition fails. Assume acquire blocks until success."
+    },
+    {
+      "id": "py.exception_handling.propagation.4.3",
+      "objective": "exception_handling.propagation",
+      "level": 4,
+      "prompt": "Translate only a missing record into a domain exception and deliberately suppress its displayed context. Explain what remains accessible."
+    },
+    {
+      "id": "py.exception_handling.propagation.5.1",
+      "objective": "exception_handling.propagation",
+      "level": 5,
+      "prompt": "A resource close can fail during an existing operation failure. Defend a policy preserving both failures on Python 3.11 and test the four outcomes."
+    },
+    {
+      "id": "py.exception_handling.propagation.5.2",
+      "objective": "exception_handling.propagation",
+      "level": 5,
+      "prompt": "An API must hide internal diagnostics from clients while preserving debugging information. Compare from None with boundary error mapping. Give tests."
+    },
+    {
+      "id": "py.exception_handling.propagation.5.3",
+      "objective": "exception_handling.propagation",
+      "level": 5,
+      "prompt": "A transaction rollback may itself fail. Defend whether to retry and how to report ambiguous state. Specify tests."
+    },
+    {
+      "id": "py.context_managers.protocol.1.1",
+      "objective": "context_managers.protocol",
+      "level": 1,
+      "prompt": "Which method supplies the value assigned by with manager as value?"
+    },
+    {
+      "id": "py.context_managers.protocol.1.2",
+      "objective": "context_managers.protocol",
+      "level": 1,
+      "prompt": "Does a manager's __exit__ run if its own __enter__ raises?"
+    },
+    {
+      "id": "py.context_managers.protocol.1.3",
+      "objective": "context_managers.protocol",
+      "level": 1,
+      "prompt": "What must __exit__ return to suppress a body exception?"
+    },
+    {
+      "id": "py.context_managers.protocol.2.1",
+      "objective": "context_managers.protocol",
+      "level": 2,
+      "prompt": "A manager's __enter__ returns 7. The body prints the bound value and exits normally. What prints and which three arguments reach __exit__ besides self?"
+    },
+    {
+      "id": "py.context_managers.protocol.2.2",
+      "objective": "context_managers.protocol",
+      "level": 2,
+      "prompt": "The body raises KeyError and __exit__ returns False without raising. What reaches the caller?"
+    },
+    {
+      "id": "py.context_managers.protocol.2.3",
+      "objective": "context_managers.protocol",
+      "level": 2,
+      "prompt": "For with a, b when both entries succeed, list the four protocol calls in order on normal completion."
+    },
+    {
+      "id": "py.context_managers.protocol.3.1",
+      "objective": "context_managers.protocol",
+      "level": 3,
+      "prompt": "A manager returns True from __exit__ after logging, hiding body failures. Fix it while retaining logging."
+    },
+    {
+      "id": "py.context_managers.protocol.3.2",
+      "objective": "context_managers.protocol",
+      "level": 3,
+      "prompt": "A manager opens a file in __enter__ then validation fails before return. Why does the file leak and how should entry change?"
+    },
+    {
+      "id": "py.context_managers.protocol.3.3",
+      "objective": "context_managers.protocol",
+      "level": 3,
+      "prompt": "A custom __enter__ has no return and the bound handle is None. Repair it for a manager wrapping an open stream."
+    },
+    {
+      "id": "py.context_managers.protocol.4.1",
+      "objective": "context_managers.protocol",
+      "level": 4,
+      "prompt": "Design __exit__ to suppress only KeyError and subclasses. Handle normal exit safely."
+    },
+    {
+      "id": "py.context_managers.protocol.4.2",
+      "objective": "context_managers.protocol",
+      "level": 4,
+      "prompt": "Design a timer context manager recording elapsed time on both success and failure without hiding failures. Assume a reliable recorder."
+    },
+    {
+      "id": "py.context_managers.protocol.4.3",
+      "objective": "context_managers.protocol",
+      "level": 4,
+      "prompt": "Temporarily change an existing object attribute and restore it even after an exception. Support nested uses with separate managers."
+    },
+    {
+      "id": "py.context_managers.protocol.5.1",
+      "objective": "context_managers.protocol",
+      "level": 5,
+      "prompt": "A manager stores a single previous value but clients nest the same instance. Defend rejecting reentry versus a stack. Test nested failure."
+    },
+    {
+      "id": "py.context_managers.protocol.5.2",
+      "objective": "context_managers.protocol",
+      "level": 5,
+      "prompt": "A transaction manager commits on clean exit and rolls back on exceptions. Discuss an early return and a caught body error. Design explicit rollback tests."
+    },
+    {
+      "id": "py.context_managers.protocol.5.3",
+      "objective": "context_managers.protocol",
+      "level": 5,
+      "prompt": "Two nested managers may suppress exceptions. Defend placement of a suppressor around a transaction that must see failures. Give an ordering test."
+    },
+    {
+      "id": "py.context_managers.composition.1.1",
+      "objective": "context_managers.composition",
+      "level": 1,
+      "prompt": "How many times must a contextlib.contextmanager generator yield on normal use?"
+    },
+    {
+      "id": "py.context_managers.composition.1.2",
+      "objective": "context_managers.composition",
+      "level": 1,
+      "prompt": "Which contextlib class collects a dynamic number of context managers?"
+    },
+    {
+      "id": "py.context_managers.composition.1.3",
+      "objective": "context_managers.composition",
+      "level": 1,
+      "prompt": "What does contextlib.nullcontext(x) bind after as?"
+    },
+    {
+      "id": "py.context_managers.composition.2.1",
+      "objective": "context_managers.composition",
+      "level": 2,
+      "prompt": "An ExitStack registers print callbacks with 'a' then 'b'. In what order are they called on close?"
+    },
+    {
+      "id": "py.context_managers.composition.2.2",
+      "objective": "context_managers.composition",
+      "level": 2,
+      "prompt": "A contextmanager generator appends 1 before yield and 3 in finally. Its body appends 2. What is the final list after normal exit from an empty list?"
+    },
+    {
+      "id": "py.context_managers.composition.2.3",
+      "objective": "context_managers.composition",
+      "level": 2,
+      "prompt": "An ExitStack callback registered with callback(fn) returns True during exception cleanup. Is the body exception suppressed?"
+    },
+    {
+      "id": "py.context_managers.composition.3.1",
+      "objective": "context_managers.composition",
+      "level": 3,
+      "prompt": "A contextmanager generator conditionally returns before yield. What happens on entry and how can an optional empty value be supported?"
+    },
+    {
+      "id": "py.context_managers.composition.3.2",
+      "objective": "context_managers.composition",
+      "level": 3,
+      "prompt": "A generator manager puts close() directly after yield. A body exception leaks the handle. Repair the code structure."
+    },
+    {
+      "id": "py.context_managers.composition.3.3",
+      "objective": "context_managers.composition",
+      "level": 3,
+      "prompt": "A loop opens all files before registering them with ExitStack. The third open fails. Fix the leak."
+    },
+    {
+      "id": "py.context_managers.composition.4.1",
+      "objective": "context_managers.composition",
+      "level": 4,
+      "prompt": "Accept either a path or a caller-owned open text stream. Ensure only owned files close. State how ownership is chosen."
+    },
+    {
+      "id": "py.context_managers.composition.4.2",
+      "objective": "context_managers.composition",
+      "level": 4,
+      "prompt": "Open a runtime list of resources in one scope and return their processed values after cleanup. Support an empty list."
+    },
+    {
+      "id": "py.context_managers.composition.4.3",
+      "objective": "context_managers.composition",
+      "level": 4,
+      "prompt": "Design a rollback callback cancelled after a successful operation. Use a dedicated ExitStack with no other cleanup."
+    },
+    {
+      "id": "py.context_managers.composition.5.1",
+      "objective": "context_managers.composition",
+      "level": 5,
+      "prompt": "A factory acquires several handles and transfers ownership to a caller only on success. Defend a pop_all design and tests for partial failure."
+    },
+    {
+      "id": "py.context_managers.composition.5.2",
+      "objective": "context_managers.composition",
+      "level": 5,
+      "prompt": "Compare a shared generator manager instance with a factory for repeated operations. Defend lifetime boundaries and test a failed first operation."
+    },
+    {
+      "id": "py.context_managers.composition.5.3",
+      "objective": "context_managers.composition",
+      "level": 5,
+      "prompt": "An async service holds both synchronous and asynchronous managers. Defend an AsyncExitStack design with acquisition failure tests and shutdown ordering."
+    }
+  ]
+}
