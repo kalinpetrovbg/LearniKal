@@ -7,6 +7,7 @@ import psycopg
 
 from pilot.check import BANK, validate
 from pilot.stage import stage
+from pilot.worker import Candidate, Review, generate, similar
 
 DSN = os.getenv("LEARNIKAL_TEST_DATABASE_URL")
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,6 +31,40 @@ class RevisionTests(unittest.TestCase):
         self.key = {"revision": validate(bank), "items": {
             q["id"]: dict.fromkeys(("reference", "alternative", "mistake", "rubric"), "fixture")
             for q in bank["questions"]}}
+
+    def test_worker(self):
+        from unittest.mock import Mock
+
+        bank = json.loads(BANK.read_text(encoding="utf-8"))
+        goal = "functions.defaults"
+        stage(self.db, self.key)
+        # Keep the outer test transaction for rollback. The actual worker uses autocommit.
+        conn = Mock(wraps=self.db)
+        conn.autocommit = True
+        candidate = Candidate(prompt="When can an expensive default slow down module import?",
+                              reference="During definition.", alternative="At module load.",
+                              mistake="Assuming lazy evaluation.", rubric="Identify timing.")
+        ok = Review(**dict.fromkeys(Review.model_fields, True))
+        call = Mock()
+        def run(target):
+            return generate(conn, bank, goal, 2, target, "writer", "reviewer", call)
+
+        self.assertEqual(run(3), "filled")
+        call.assert_not_called()
+        call.side_effect = [candidate, ok.model_copy(update={"plain_answer": False})]
+        self.assertEqual(run(4), "held:plain_answer")
+        call.side_effect = [candidate, ok]
+        self.assertEqual(run(4), "draft")
+        self.assertEqual(run(4), "filled")
+        call.side_effect = [candidate]
+        self.assertEqual(run(5), "duplicate")
+        self.assertEqual(self.available("en"), [])
+        self.assertEqual(self.db.execute("SELECT count(*) FROM content_revision").fetchone(), (151,))
+        self.assertTrue(similar(candidate.prompt, [candidate.prompt.upper() + "!"]))
+        with self.assertRaises(ValueError):
+            Candidate(**{**candidate.model_dump(), "prompt": "Write a Python function to sort numbers."})
+        with self.assertRaises(ValueError):
+            generate(conn, bank, goal, 2, 4, "same", "same", call)
 
     def test_import(self):
         self.assertEqual(stage(self.db, self.key), 150)

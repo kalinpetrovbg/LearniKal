@@ -98,6 +98,15 @@ learner account before opening the pilot.
 
 ## 3. Generate candidates in the background
 
+**Python worker available for staging.** The [offline worker](pilot/README.md#offline-candidate-worker)
+can audit the pinned pilot or fill sparse slots with drafts. It has request
+limits, separate writer and reviewer models and duplicate checks. Automatic
+publication remains disabled. Pending work includes a budgeted live comparison
+against independent reviews, cost accounting, a disagreement queue, isolated
+example checks and scheduling. Calibrate acceptance rules on held-out examples
+before enabling automatic approval. A coding requirement always disqualifies
+an item regardless of score.
+
 Use versioned prompts for each subject and task type. Supply the objective,
 difficulty rubric, English-only policy, technical constraints and a small set of recent
 examples to avoid. Request structured output with the fields in phase 1.

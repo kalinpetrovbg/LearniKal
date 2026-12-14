@@ -66,3 +66,41 @@ Filter `content_available` by exact language. It exposes the latest approved
 version without solutions. Retiring it does not restore an older version.
 A new draft leaves the last approval visible. The deployed portal uses the English-only
 `lesson_pool` view for new attempts and pins the revision until completion.
+
+## Offline candidate worker
+
+Run from the repository root with the application dependencies installed.
+Preview the target slots or check a private key locally with no network calls.
+
+```sh
+python -m pilot.worker --limit 5
+python -m pilot.worker --audit-key ../private/key.json --offset 0 --limit 10
+```
+
+The Python 3.11 pilot has 50 objective and difficulty combinations. The
+worker starts with level 2. Use offsets to cover the remaining slots.
+In audit mode offsets refer to the 150 existing questions in file order.
+An audit checks the pinned digest and does not change approvals or records.
+
+**Live execution incurs provider charges.** Add `--execute` only with a
+configured provider budget. The worker uses `LEARNIKAL_OPENAI_API_KEY` and
+`LEARNIKAL_REVIEW_MODEL`. Generation also needs a different
+`LEARNIKAL_DRAFT_MODEL` and an autocommit connection to a dedicated staging
+database via `LEARNIKAL_DRAFT_DATABASE_URL`. Stage the pilot objectives
+first. Keep credentials outside Git. Live audits send the selected prompts
+and marking keys to the configured provider. No learner records are sent.
+
+Each run processes at most ten slots, with at most two model calls per slot,
+1,500 output tokens per call and no automatic retries. These are request
+limits, not a currency cap. A generation slot counts the latest English draft,
+validated or approved revision of each question towards `--target` (default
+three). At most one draft is added per slot per run. A second check inside
+the insertion transaction protects against concurrent worker runs.
+
+The writer receives a subject-specific prompt, objective, level and examples
+to avoid. A separate model checks the answer, rubric, English, difficulty,
+ambiguity, conceptual format and overlap. Similarity screening is approximate.
+A failed check logs the category and discards the candidate. A successful
+candidate stays a draft. The worker never executes examples or publishes,
+and no scheduler runs it on deployment. Retain the JSON lines privately to
+compare prompt versions, model IDs, outcomes and elapsed times.
