@@ -305,7 +305,14 @@ async function startLesson(skip,mode="adaptive") {
     const data = await lessonRequest("/web/lesson/start", {mode});
     if (epoch === lessonEpoch && !dashboard.hidden) showLesson(data);
   } catch (e) {
-    if (epoch === lessonEpoch && !dashboard.hidden) $("lesson-message").textContent = e.message;
+    if (epoch === lessonEpoch && !dashboard.hidden) {
+      const empty = e.message === "No active questions are available at the allowed difficulty for subscribed topics";
+      $("lesson-message").textContent = empty
+        ? (portalLanguage === "bg"
+          ? "В момента няма налични въпроси за избраните теми и ниво. Опитайте отново по-късно."
+          : "No questions are available for your selected topics and level yet. Please check back later.")
+        : e.message;
+    }
   } finally { if (epoch === lessonEpoch) { lessonBusy = false; lessonControls(false); } }
 }
 $("lesson-start").addEventListener("click", () => startLesson(false));

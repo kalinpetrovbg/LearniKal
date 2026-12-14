@@ -157,8 +157,9 @@ CREATE INDEX IF NOT EXISTS web_auth_limits_window ON web_auth_limits (window_sta
 CREATE TABLE IF NOT EXISTS web_learning_attempts (
     id uuid PRIMARY KEY,
     user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    question_id integer NOT NULL REFERENCES questions(id) ON DELETE CASCADE,
+    question_id integer REFERENCES questions(id) ON DELETE CASCADE,
     question_digest bytea NOT NULL,
+    CONSTRAINT attempt_open_question CHECK (question_id IS NOT NULL OR status IN ('complete','skipped')),
     status text NOT NULL CHECK (status IN ('pending','evaluating','complete','skipped')),
     lease uuid,
     lease_until timestamptz,

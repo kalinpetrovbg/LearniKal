@@ -106,7 +106,7 @@ Each question belongs to a topic and one of that topic's subtopics, has a diffic
 
 `POST /questions/next?username=kalin` selects one of that user's subscribed active topics with an eligible active question uniformly, then one of its eligible subtopics uniformly. Until the user has rated 10 distinct active questions in a topic, eligible difficulty is `2`. After that, the latest rating for each distinct question contributes to that topic's average score. The allowed difficulty range is `max(1, floor(average_score - 1))` through `min(5, floor(average_score + 1))`; for example, `3.1` allows levels 2–4 and `4.5` allows 3–5. Historical ratings linked to inactive questions do not count toward this threshold. The endpoint chooses uniformly among available levels within the range. It considers only subtopics with unanswered eligible questions while any remain; after the bank is exhausted it picks the least recently answered question within the selected subtopic and difficulty. The username is optional and falls back to `LEARNIKAL_USERNAME`. It returns `question_id`, `text`, topic/subtopic IDs and names, and the selected difficulty. It returns `409 Conflict` when no eligible question exists at the allowed difficulty, or `404` when the username does not exist. It does not generate questions at request time.
 
-The Python question bank has one curated question at each difficulty level 1–5 for all 55 Python subtopics: the original [difficulty-2 questions](docs/python-questions.csv) and [additional questions](docs/python-questions-extra.csv). The deployment workflow imports missing entries idempotently. Validate the bank with `python deploy/import-python-questions.py --validate`; run without flags to preview a database import, or with `--apply` to insert missing questions. Existing questions and answer history are preserved.
+The old bank and its generators have been removed. The [question quality roadmap](ROADMAP.md) defines the English pilot and review process. An empty catalog returns HTTP 409. Deployments do not import historical questions. A new approved question must be active and eligible for the learner's subscriptions and difficulty before practice can resume.
 
 Answers can reference a question with `question_id`. When the question is valid and `subtopic_id` is omitted from the answer, the API takes the subtopic from the question. Deleting a question keeps its historical answers and clears their `question_id` reference.
 
@@ -165,9 +165,7 @@ The API tests use an in-memory fake store. PostgreSQL connectivity and productio
 
 ## Database
 
-[`schema.sql`](schema.sql) describes the complete PostgreSQL schema. The `deploy/migrate-*.py` scripts upgrade existing production tables and data during deployment. The historical S3 import utility remains in the repository for migration purposes; PostgreSQL is the active application database.
-
-`deploy/import-legacy-questions.py` is a one-time, repeatable recovery tool for legacy S3 entries. It matches each entry to an existing answer by user, topic, and creation timestamp, then creates an inactive legacy subtopic and question and links the answer. It performs a read-only dry run unless called with `--apply`.
+[`schema.sql`](schema.sql) describes the complete PostgreSQL schema. The web deployment verifies the browser authentication tables. The reset detaches historical attempts and answers from removed questions and closes unfinished attempts without scoring. Historical grades remain visible. Review and adaptive difficulty use only linked active questions.
 
 ## Deployment
 
