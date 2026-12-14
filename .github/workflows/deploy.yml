@@ -65,6 +65,10 @@ jobs:
             # This existing production database has completed legacy catalog imports.
             # Never rerun historical content migrations or reseed admin-managed records.
             sudo -u postgres .venv/bin/python deploy/migrate-web-auth.py
+            # Single deployment for the retired question history.
+            if [ "${{ github.event.before }}" = "fc6c67f1d5695259ca32ccaebf9dbbefde972abb" ] && [ "$(git rev-parse HEAD)" = "${{ github.sha }}" ]; then
+              sudo -u postgres .venv/bin/python -B -m deploy.clear_test_history
+            fi
             sudo systemctl restart learnikal
             sudo systemctl status learnikal --no-pager
             healthy=0
