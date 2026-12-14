@@ -4,6 +4,11 @@
 
 LearniKal is a FastAPI service for learning sessions. It stores users, learning topics and subtopics, per-user topic subscriptions, typed instructions, and scored answers in PostgreSQL.
 
+**Answer policy** Every learner task must be answerable in plain language.
+Learners may read supplied examples and predict outcomes. Never require them
+to produce, modify, run or submit code, commands, queries, tests or pseudocode.
+A correct explanation can earn full credit without any programming syntax.
+
 The production service runs on AWS EC2. Nginx terminates HTTPS and proxies the API to Uvicorn on `127.0.0.1:8000`; PostgreSQL runs locally on the same EC2 instance. A push to the `main` branch deploys the current code automatically through GitHub Actions.
 
 ## Browser portal (beta)
@@ -184,7 +189,7 @@ Because `main` deploys automatically, changes should be tested before they are p
 
 The portal adds a persistent browser light/dark theme and English/Bulgarian interface and AI response preference. Catalog questions keep their original text; the tutor can translate on demand. Per-account daily goals (1–10), 14-day activity (UTC), topic score charts and recommendations use actual answer records. Review mode repeats subscribed active questions whose latest score is 0–2, without changing the existing adaptive selector. An unfinished attempt resumes first.
 
-The AI tutor offers hints and follow-up questions before grading; after grading it can explain with examples, generate practical exercises and review submitted code (no execution or separate numeric grade). Chat and exercise text are temporary browser memory; no text is saved by LearniKal. Pre-grade hints and follow-ups lower the maximum independence rating to 3. Tutor and evaluation requests have no application-level request-count quota. Existing per-attempt concurrency protection prevents overlapping operations on the same question. The model cannot verify actual outside assistance. The tutor uses the existing configured model and key, not another provider.
+The AI tutor offers hints and follow-up questions before grading; after grading it can explain with examples, offer a fixed reflection question in the selected language. Chat and exercise text are temporary browser memory; no text is saved by LearniKal. Pre-grade hints and follow-ups lower the maximum independence rating to 3. Tutor and evaluation requests have no application-level request-count quota. Existing per-attempt concurrency protection prevents overlapping operations on the same question. The model cannot verify actual outside assistance. The tutor uses the existing configured model and key, not another provider.
 
 
 ### Account email verification and password recovery

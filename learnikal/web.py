@@ -293,15 +293,15 @@ def tutor(attempt_id: UUID, payload: dict = Depends(json_body),
           user_id: int = Depends(current_user_id),
           store: BrowserStore = Depends(get_browser_store)):
     if set(payload)!={"mode","language","text","context"} or payload["mode"] not in (
-        "hint","ask","explain","exercise","code_review","translate") or payload["language"] not in ("en","bg"):
+        "hint","ask","explain","exercise","translate") or payload["language"] not in ("en","bg"):
         raise HTTPException(400,"Invalid tutor request.")
     for key in ("text","context"):
         if not isinstance(payload[key],str) or len(payload[key])>2500 or "\x00" in payload[key]:
             raise HTTPException(400,"Tutor text too long or invalid.")
         if payload[key]:
             text_field(payload,key,2500)
-    if payload["mode"] in ("ask","code_review") and not payload["text"].strip():
-        raise HTTPException(400,"Enter your question or code.")
+    if payload["mode"] == "ask" and not payload["text"].strip():
+        raise HTTPException(400,"Enter your question.")
     return Lessons(store.store).tutor(user_id,attempt_id,payload["mode"],payload["language"],payload["text"],payload["context"])
 
 
