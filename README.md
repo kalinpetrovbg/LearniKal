@@ -1,6 +1,6 @@
 # LearniKal API
 
-[Question quality roadmap](ROADMAP.md)
+[Question quality roadmap](ROADMAP.md) / [Pilot review results](docs/pilot-review.md)
 
 LearniKal is a FastAPI service for learning sessions. It stores users, learning topics and subtopics, per-user topic subscriptions, typed instructions, and scored answers in PostgreSQL.
 

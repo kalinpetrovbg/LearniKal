@@ -54,7 +54,6 @@ jobs:
           username: ${{ secrets.EC2_USER }}
           key: ${{ secrets.EC2_SSH_KEY }}
           port: ${{ secrets.EC2_SSH_PORT || 22 }}
-          command_timeout: 30m
           script_stop: true
           script: |
             set -euo pipefail
@@ -86,16 +85,3 @@ jobs:
             for path in docs redoc openapi.json; do
               test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/$path)" = 404
             done
-            # Single bounded QA run after health checks.
-            if [ "${{ github.event.before }}" = "32945dbd32c32651d3f7c80a370dff766e9e89c4" ] && [ "$(git rev-parse HEAD)" = "${{ github.sha }}" ]; then
-              echo
-              umask 077
-              qa="$HOME/.learnikal-review-6814051"
-              if [ -f "$qa/session.pem" ] && mkdir "$qa/second"; then
-                echo '44c36232b546d7c23085e8487f48614d0aa2454a40bc7f74cd30a2f4b9f267ee  '"$qa/qa.box" | sha256sum --check --status
-                sudo systemd-run -q --wait --pipe --collect -p User=ec2-user --setenv=HOME="$HOME" -p WorkingDirectory=/opt/learnikal -p EnvironmentFile=/etc/learnikal/learnikal.env -p NoNewPrivileges=yes -p UMask=0077 /opt/learnikal/.venv/bin/python -B -m pilot.audit_sample
-                rm -f -- "$qa/session.pem" "$qa/public.pem" "$qa/qa.box"
-                rmdir "$qa/started" "$qa/second" "$qa"
-                echo "PilotQA session closed"
-              fi
-            fi
