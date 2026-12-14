@@ -218,6 +218,65 @@ class BrowserPostgresTests(unittest.TestCase):
         self.assertEqual(self.client.get("/web/learning").json()["summary"]["answer_count"],12)
 
 
+    def test_retire_bank_without_losing_grades_or_attempts(self):
+        from deploy.question_inventory import inventory
+        from deploy.reset_question_bank import reset
+
+        uid = self.browser.session_user_id(self.signup("student"))
+        topic = self.store.create_topic(TopicInput(slug="python", name="Python"))
+        sub = self.store.create_subtopic(SubtopicInput(topic_id=topic.id, slug="lists", name="Lists"))
+        self.store.subscribe_topic(uid, topic.id)
+
+        def create(text):
+            return self.store.create_question(QuestionInput(
+                topic_id=topic.id, subtopic_id=sub.id, text=text, difficulty=2))
+
+        q = create("Old question")
+        self.store.create_answer(AnswerInput(
+            user_id=uid, topic_id=topic.id, subtopic_id=sub.id, question_id=q.id,
+            score=4, difficulty=2, independence_score=3, clarity_score=4, completeness_score=5))
+        start = self.client.post("/web/lesson/start", headers=self.origin, json={})
+        self.assertEqual(start.status_code, 200)
+        with psycopg.connect(self.store.dsn) as conn:
+            # Exercise the original schema, including the cascading foreign key.
+            conn.execute("ALTER TABLE web_learning_attempts DROP CONSTRAINT attempt_open_question")
+            conn.execute("ALTER TABLE web_learning_attempts ALTER COLUMN question_id SET NOT NULL")
+            conn.execute("""INSERT INTO web_learning_attempts
+                (id,user_id,question_id,question_digest,status,answer_id)
+                SELECT gen_random_uuid(),user_id,question_id,'digest','complete',id FROM answers""")
+            original = inventory(conn)
+        other = create("Previously inactive question")
+        with psycopg.connect(self.store.dsn) as conn:
+            conn.execute("UPDATE questions SET is_active=false WHERE id=%s", (other.id,))
+            full = inventory(conn)
+            self.assertEqual(full[:2], (2,1))
+            for expected in [original, (2,1,"0"*64)]:
+                with self.assertRaises(RuntimeError), conn.transaction():
+                    reset(conn, expected)
+            self.assertEqual(inventory(conn), full)
+            with self.assertRaisesRegex(RuntimeError, "in progress"), conn.transaction():
+                conn.execute("""UPDATE web_learning_attempts SET status='evaluating',
+                                lease_until=now()+interval '1 minute' WHERE status='pending'""")
+                reset(conn, full)
+            self.assertEqual(reset(conn, full), 2)
+            self.assertEqual(reset(conn, full), 0)
+            self.assertEqual(conn.execute(
+                "SELECT score, question_id FROM answers").fetchall(), [(4,None)])
+            self.assertEqual(conn.execute(
+                "SELECT status, question_id FROM web_learning_attempts ORDER BY status"
+            ).fetchall(), [("complete",None), ("skipped",None)])
+            with self.assertRaises(psycopg.errors.CheckViolation), conn.transaction():
+                conn.execute("UPDATE web_learning_attempts SET status='pending' WHERE status='skipped'")
+        self.assertEqual(self.client.post(
+            "/web/lesson/start",headers=self.origin,json={}).status_code, 409)
+        self.assertEqual(self.client.get("/web/learning").status_code, 200)
+        fresh = create("A new reviewed question")
+        with psycopg.connect(self.store.dsn) as conn:
+            with self.assertRaises(RuntimeError):
+                reset(conn, full)
+        lesson = self.client.post("/web/lesson/start",headers=self.origin,json={}).json()
+        self.assertEqual(lesson["question"]["question_id"],fresh.id)
+
     def test_goal_progress_review_and_tutor(self):
         token=self.signup("alice")
         uid=self.browser.session_user_id(token)
