@@ -71,6 +71,10 @@ rubric or failed code test can reach the learner. Publish only covered topics.
 
 ## 2. Add versioned content and language selection
 
+**Storage in staging.** [Revision storage](pilot/README.md#postgresql-staging)
+separates draft content, reviews and approved language variants. Production
+migration, lesson integration, reviewer authentication and admin UI are pending.
+
 - Give each objective a stable ID. Separate question identity, immutable
   revisions and reviewed translations. Use draft, validated, approved,
   rejected and retired states. Record the reviewer and reason for changes.

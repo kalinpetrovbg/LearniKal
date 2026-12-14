@@ -59,6 +59,16 @@ def worksheet(bank, revision):
     return "\n".join(lines)
 
 
+def validate_key(bank, key):
+    revision = validate(bank)
+    require(key["revision"] == revision, "Stale answer key")
+    require(set(key["items"]) == {q["id"] for q in bank["questions"]}, "Answer coverage")
+    for q in bank["questions"]:
+        item = key["items"][q["id"]]
+        require(all(item[field].strip() for field in
+                    ("reference", "alternative", "mistake", "rubric")), q["id"])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--worksheet", type=Path)
@@ -67,13 +77,7 @@ def main():
     bank = json.loads(BANK.read_text(encoding="utf-8"))
     revision = validate(bank)
     if args.key:
-        key = json.loads(args.key.read_text(encoding="utf-8"))
-        require(key["revision"] == revision, "Stale answer key")
-        require(set(key["items"]) == {q["id"] for q in bank["questions"]}, "Answer coverage")
-        for q in bank["questions"]:
-            item = key["items"][q["id"]]
-            require(all(item[field].strip() for field in
-                        ("reference", "alternative", "mistake", "rubric")), q["id"])
+        validate_key(bank, json.loads(args.key.read_text(encoding='utf-8')))
     if args.worksheet:
         with args.worksheet.open("x", encoding="utf-8") as file:
             file.write(worksheet(bank, revision))
