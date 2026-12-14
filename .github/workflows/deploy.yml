@@ -65,6 +65,7 @@ jobs:
             # This existing production database has completed legacy catalog imports.
             # Never rerun historical content migrations or reseed admin-managed records.
             sudo -u postgres .venv/bin/python deploy/migrate-web-auth.py
+            sudo -u postgres .venv/bin/python deploy/question_inventory.py
             sudo systemctl restart learnikal
             sudo systemctl status learnikal --no-pager
             healthy=0

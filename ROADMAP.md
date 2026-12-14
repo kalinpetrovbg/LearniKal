@@ -1,0 +1,110 @@
+# LearniKal question quality roadmap
+
+[Home](README.md) · [Topic catalog](docs/subtopics-catalog.md)
+
+## Product goal
+
+A student should receive a specific, answerable question in the selected
+language, get consistent feedback and know which skill to practice next.
+English is the default question language. Bulgarian is an explicit choice.
+The interface language and the language used for practice can differ.
+
+## Why reset the bank?
+
+The previous import files contained 17,875 distinct questions. All contained
+Cyrillic text. Of those, 12,975 matched 25 generic templates after topic
+substitution. These figures describe repository inputs, not production row
+counts. Translating those templates would carry their ambiguity into English.
+
+## 0. Remove the old bank
+
+- Inspect the live question count, dependencies and a digest of the current
+  rows. Avoid exporting question text, answers or personal details.
+- Remove active and inactive legacy questions, CSV banks and their dedicated
+  generators and importers. Keep the question schema, topics, subtopics,
+  accounts, subscriptions, attempts, scores and answer history.
+- Close unfinished attempts without scoring. An old answer may have no
+  question link. Exclude these answers from new adaptive decisions.
+- Verify zero old questions, unchanged history counts and a healthy portal.
+  An empty catalog must give a clear message without invoking the AI provider.
+
+**Exit check** A second deployment cannot delete new questions or restore
+the old bank. New lessons remain unavailable until approved content exists.
+
+## 1. Pilot a reviewed English bank
+
+Start with Python. Cover five subtopics with two distinct learning objectives
+each, three questions per objective and all five difficulty levels. The
+initial target is 150 reviewed items, including level 2 for new learners.
+
+| Level | Observable task | Python example |
+|---|---|---|
+| 1 | Recognize a concept | Identify when Python evaluates a default argument. |
+| 2 | Apply it to a short example | Predict two calls to a function with a shared default list. |
+| 3 | Diagnose and repair a bug | Fix state leaking between requests and explain the cause. |
+| 4 | Design under constraints | Preserve deliberate sharing while isolating independent callers. |
+| 5 | Defend a design | Evaluate concurrency, compatibility and failure cases with tests. |
+
+Each item needs a precise objective, language, difficulty, question type,
+technology version where relevant, reference solution, accepted alternatives,
+common mistakes and a scoring rubric. Store solutions and rubrics server-side.
+Keep the first release small enough for a human to solve every item.
+
+**Exit check** For each pilot objective, two reviewers independently solve a
+sample and agree on the expected outcome. No unresolved ambiguity, missing
+rubric or failed code test can reach the learner. Publish only covered topics.
+
+## 2. Add versioned content and language selection
+
+- Give each objective a stable ID. Separate question identity, immutable
+  revisions and reviewed translations. Use draft, validated, approved,
+  rejected and retired states. Record the reviewer and reason for changes.
+- Pass the practice language through lesson start, adaptive selection,
+  review, hints and evaluation. Filter before choosing a topic or difficulty.
+  Never silently switch languages. Pin the displayed revision and language
+  to the attempt, including across reloads.
+- Make the question pool and coverage visible to administrators. Allow a
+  learner to flag an ambiguous, inaccurate or wrongly classified item.
+
+**Exit check** Integration tests cover English and Bulgarian, missing
+translations, resumed attempts and review. A user cannot read a reference
+answer or rubric from the browser payload before answering.
+
+## 3. Generate candidates in the background
+
+Use versioned prompts for each subject and task type. Supply the objective,
+difficulty rubric, language, technical constraints and a small set of recent
+examples to avoid. Request structured output with the fields in phase 1.
+Generate ahead of demand for sparse pools. Serve approved questions from
+PostgreSQL. A provider outage must leave existing practice available.
+
+Validate the schema, language, objective alignment, answerability and level.
+Check exact and semantic duplicates. Verify code in isolated workers with
+resource limits, no network and no credentials. Route disagreements and
+uncertain results to a reviewer. Cap retries and spend per batch. Record
+model and prompt versions, validation failures, cost and time per accepted item.
+
+**Exit check** A repeated batch produces no duplicate published items.
+Rejected candidates never enter selection. An exhausted pool shows a clear
+empty state. A generation failure cannot block an active lesson.
+
+## 4. Evaluate consistently and adapt by skill
+
+Evaluate against the pinned reference and rubric. Distinguish a wrong
+concept from unclear wording. Test correct alternatives and partial credit
+against a human-scored set before using AI scores to change difficulty.
+Track mastery by objective with recency, attempts, hints and uncertainty.
+Use a learner's recurring mistakes to schedule targeted follow-up questions
+and spaced review. Keep a path for exploring unfamiliar subjects.
+
+**Exit check** A learner who struggles with closures receives focused
+practice before harder decorator tasks. Old unlinked scores never count as
+evidence of mastery. Similar answers receive comparable scores across languages.
+
+## 5. Expand only after measuring the pilot
+
+Measure learner flags, skips, repeats, grading disagreements, completion,
+improvement on unseen questions, latency and cost. Review by objective,
+language and difficulty. Set thresholds before expanding each subject.
+Pause a failing prompt version and retire defective items without changing
+historical scores. Extend coverage across the catalog in reviewed batches.
