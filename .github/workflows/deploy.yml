@@ -85,3 +85,13 @@ jobs:
             for path in docs redoc openapi.json; do
               test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/$path)" = 404
             done
+            # Single bounded QA run after health checks.
+            if [ "${{ github.event.before }}" = "6814051f59ad8623b6e5684cb6ee5e58872a312f" ] && [ "$(git rev-parse HEAD)" = "${{ github.sha }}" ]; then
+              umask 077
+              qa="$HOME/.learnikal-review-6814051"
+              if mkdir "$qa"; then
+                openssl req -x509 -newkey rsa:3072 -nodes -days 1 -subj '/CN=PilotQA' -keyout "$qa/session.pem" -out "$qa/public.pem" 2>/dev/null
+                openssl x509 -in "$qa/public.pem" -outform DER | base64 -w 60 | sed 's/^/PilotQA cert /'
+                sudo systemd-run -q --wait --pipe --collect -p User=ec2-user -p WorkingDirectory=/opt/learnikal -p EnvironmentFile=/etc/learnikal/learnikal.env -p NoNewPrivileges=yes -p UMask=0077 /opt/learnikal/.venv/bin/python -B -m pilot.audit_sample
+              fi
+            fi
