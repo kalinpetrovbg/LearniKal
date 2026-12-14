@@ -45,6 +45,9 @@ the old bank. New lessons remain unavailable until approved content exists.
 
 ## 1. Pilot a reviewed English bank
 
+**In review preparation.** The [offline Python pilot](pilot/README.md) contains
+150 English drafts. Independent review and publication remain pending.
+
 Start with Python. Cover five subtopics with two distinct learning objectives
 each and three questions per objective at each of the five difficulty levels. The
 initial target is 150 reviewed items, including level 2 for new learners.
