@@ -87,13 +87,15 @@ jobs:
               test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/$path)" = 404
             done
             # Single bounded QA run after health checks.
-            if [ "${{ github.event.before }}" = "d166271728c4ed9db376d59b979cc862d12d2381" ] && [ "$(git rev-parse HEAD)" = "${{ github.sha }}" ]; then
+            if [ "${{ github.event.before }}" = "32945dbd32c32651d3f7c80a370dff766e9e89c4" ] && [ "$(git rev-parse HEAD)" = "${{ github.sha }}" ]; then
               echo
               umask 077
               qa="$HOME/.learnikal-review-6814051"
-              if [ -f "$qa/session.pem" ] && mkdir "$qa/started"; then
-                curl --max-time 30 --retry 2 -fsS -H 'Accept: application/vnd.github.raw+json' 'https://api.github.com/repos/kalinpetrovbg/LearniKal/git/blobs/d2ffc3b2d444d1b825822369b31cb450ab76daba' -o "$qa/qa.box"
+              if [ -f "$qa/session.pem" ] && mkdir "$qa/second"; then
                 echo '44c36232b546d7c23085e8487f48614d0aa2454a40bc7f74cd30a2f4b9f267ee  '"$qa/qa.box" | sha256sum --check --status
                 sudo systemd-run -q --wait --pipe --collect -p User=ec2-user --setenv=HOME="$HOME" -p WorkingDirectory=/opt/learnikal -p EnvironmentFile=/etc/learnikal/learnikal.env -p NoNewPrivileges=yes -p UMask=0077 /opt/learnikal/.venv/bin/python -B -m pilot.audit_sample
+                rm -f -- "$qa/session.pem" "$qa/public.pem" "$qa/qa.box"
+                rmdir "$qa/started" "$qa/second" "$qa"
+                echo "PilotQA session closed"
               fi
             fi

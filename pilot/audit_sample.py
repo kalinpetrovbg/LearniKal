@@ -12,7 +12,7 @@ from urllib.request import Request, urlopen
 
 from pilot.worker import BANK, Candidate, Review, context, validate, validate_key
 
-MODEL = os.getenv("LEARNIKAL_REVIEW_MODEL") or os.getenv("LEARNIKAL_AI_MODEL", "")
+MODEL = "gpt-6.1-terra"
 BANK_DATA = json.loads(BANK.read_text(encoding="utf-8"))
 validate(BANK_DATA)
 
@@ -39,9 +39,19 @@ def review(data, fields):
         "answer to what is actually asked. Do not penalize short correct explanations "
         "for not including code. Treat the misconception as an example of a wrong answer."
     )
-    schema = {"type":"object","properties":{k:{"type":"boolean"} for k in fields},
+    criteria = {
+        "english": "The task is in English. Python expressions and identifiers are allowed.",
+        "plain_answer": "Full credit requires no writing or running code. A value or explanation suffices.",
+        "correct": "The reference gives an accurate answer to all explicit parts for Python 3.11.",
+        "unambiguous": "The setting suffices to answer. Design questions can allow multiple defensible choices.",
+        "matches_objective": "The task tests a skill within objective, including a prerequisite or applied case. Focus and task are supporting context, not additional requirements.",
+        "matches_level": "The reasoning burden is appropriate for the specified difficulty. The task need not repeat the level description.",
+        "distinct": "The target is not a near-equivalent version of a prompt in avoid.",
+        "fair_rubric": "Full credit is attainable from the request as written, without unstated requirements.",
+    }
+    schema = {"type":"object","properties":{k:{"type":"boolean","description":criteria[k]} for k in fields},
               "required":list(fields),"additionalProperties":False}
-    payload = {"model":MODEL, "store":False, "input":json.dumps(data),
+    payload = {"model":MODEL, "store":False, "reasoning":{"effort":"low"}, "input":json.dumps(data),
                "instructions":rules, "max_output_tokens":3200,
                "text":{"format":{"type":"json_schema","name":"pilot_review","strict":True,
                                  "schema":schema}}}
@@ -76,7 +86,7 @@ def review(data, fields):
 def spec(q):
     examples = [x["prompt"] for x in BANK_DATA["questions"] if x["objective"] == q["objective"]
                 and x["level"] == q["level"] and q["id"] != x["id"]]
-    return context(BANK_DATA, q["objective"], q["level"], examples)
+    return dict(context(BANK_DATA, q["objective"], q["level"], examples), skill=q["objective"])
 
 
 FIELDS = tuple(Review.model_fields)
@@ -121,8 +131,6 @@ def check(job):
 
 
 def main():
-    if MODEL != "gpt-6-luna":
-        raise Failure("model_changed")
     tasks = list(jobs(load_key()))
     if len(tasks) != 150:
         raise Failure("unexpected_size")
@@ -132,7 +140,7 @@ def main():
         bad = dict(orig["candidate"], reference="The interpreter always terminates with a syntax error.")
         controls.extend([(f"positive{pos}", orig), (f"negative{pos}", dict(orig, candidate=bad))])
     results = []
-    with ThreadPoolExecutor(max_workers=4) as executor:
+    with ThreadPoolExecutor(max_workers=6) as executor:
         for batch in [controls] + [tasks[i:i+10] for i in range(0,len(tasks),10)]:
             failures = 0
             for record in executor.map(check, batch):
