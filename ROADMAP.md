@@ -54,8 +54,11 @@ the old bank. New lessons remain unavailable until approved content exists.
 
 ## 1. Pilot a reviewed English bank
 
-**In review preparation.** The [offline Python pilot](pilot/README.md) contains
-150 English drafts. Independent review and publication remain pending.
+**Automated screening completed on 14 December 2026.** The [offline Python pilot](pilot/README.md) contains
+150 English drafts. [Two AI reviews](docs/pilot-review.md) agreed on a clean
+screen for 35, flagged 54 in both runs and diverged on 61. Review the 14
+shared reference concerns first. Independent human review is still pending.
+No draft has been published.
 
 Start with Python. Cover five subtopics with two distinct learning objectives
 each and three questions per objective at each of the five difficulty levels. The
@@ -100,9 +103,9 @@ learner account before opening the pilot.
 
 **Python worker available for staging.** The [offline worker](pilot/README.md#offline-candidate-worker)
 can audit the pinned pilot or fill sparse slots with drafts. It has request
-limits, separate writer and reviewer models and duplicate checks. Automatic
-publication remains disabled. Pending work includes a budgeted live comparison
-against independent reviews, cost accounting, a disagreement queue, isolated
+limits, separate writer and reviewer models and duplicate checks. Two paid pilot checks produced a private comparison table. Automatic
+publication remains disabled. Pending work includes human calibration,
+worker cost accounting, a persistent disagreement queue, isolated
 example checks and scheduling. Calibrate acceptance rules on held-out examples
 before enabling automatic approval. A coding requirement always disqualifies
 an item regardless of score.
