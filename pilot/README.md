@@ -30,6 +30,38 @@ ASCII is a pilot formatting rule. Reviewers check language, meaning and quality.
 3. Test code in isolation. Resolve all failures, repeat review after edits
    and record both reviewers' decisions against the exact revision.
 
-No command here approves, imports or serves content. A passing check cannot
+The checker never imports, approves or serves content. A passing check cannot
 substitute for independent review. Future publication requires private
 server-side storage of solutions and an approved revision.
+
+## PostgreSQL staging
+
+Use a disposable PostgreSQL 16 or newer database with the existing schema,
+Python topic and pilot subtopics. Apply `deploy/content.sql` separately.
+The production deploy workflow does not apply it. From a trusted process
+with a psycopg tuple-row connection, run the following inside a transaction.
+
+```python
+import json
+from pathlib import Path
+from pilot.stage import stage
+
+key = json.loads(Path("../private/key.json").read_text(encoding="utf-8"))
+with conn.transaction():
+    inserted = stage(conn, key)
+```
+
+Staging checks the bank digest, inserts revision 1 once and rejects conflicting
+content. It never writes to the portal question table. Keep the staging
+database private. The revision table contains solutions and scoring criteria.
+
+Review events follow validate, endorse and approve. A draft or validated
+revision can be rejected. Approved revisions can be retired. Each event needs
+a reason. The database requires different actor IDs for endorsement and
+approval. Only a trusted operator may write events. Actor IDs are supplied
+by the caller and require authenticated mapping before a web rollout.
+
+Filter `content_available` by exact language. It exposes the latest approved
+version without solutions. Retiring it does not restore an older version.
+A new draft leaves the last approval visible. The view is for staging only.
+Production still needs access controls, lesson integration and pinned attempts.

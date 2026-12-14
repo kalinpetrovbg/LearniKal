@@ -1,0 +1,87 @@
+import json
+import os
+import unittest
+from pathlib import Path
+
+import psycopg
+
+from pilot.check import BANK, validate
+from pilot.stage import stage
+
+DSN = os.getenv("LEARNIKAL_TEST_DATABASE_URL")
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@unittest.skipUnless(DSN, "Requires a disposable PostgreSQL database")
+class RevisionTests(unittest.TestCase):
+    def setUp(self):
+        self.db = psycopg.connect(DSN)
+        self.addCleanup(self.db.close)
+        self.db.execute("CREATE SCHEMA pilot_test")
+        self.db.execute("SET LOCAL search_path = pilot_test")
+        self.db.execute((ROOT / "schema.sql").read_text(encoding="utf-8"))
+        for _ in range(2):
+            self.db.execute((ROOT / "deploy/content.sql").read_text(encoding="utf-8"))
+        self.db.execute("INSERT INTO topics(slug,name) VALUES ('python','Python')")
+        bank = json.loads(BANK.read_text(encoding="utf-8"))
+        for slug in sorted({goal.split(".")[0] for goal in bank["objectives"]}):
+            self.db.execute("INSERT INTO subtopics(topic_id,slug,name) VALUES (1,%s,%s)",
+                            (slug, slug))
+        self.key = {"revision": validate(bank), "items": {
+            q["id"]: dict.fromkeys(("reference", "alternative", "mistake", "rubric"), "fixture")
+            for q in bank["questions"]}}
+
+    def test_import(self):
+        self.assertEqual(stage(self.db, self.key), 150)
+        self.assertEqual(stage(self.db, self.key), 0)
+        self.assertEqual(self.available("en"), [])
+        self.assertEqual(self.db.execute("SELECT count(*) FROM questions").fetchone(), (0,))
+        self.key["items"]["py.functions.defaults.1.1"]["reference"] = "changed"
+        with self.assertRaises(ValueError):
+            stage(self.db, self.key)
+        with self.assertRaises(psycopg.Error), self.db.transaction():
+            self.db.execute("UPDATE content_revision SET prompt='changed'")
+        with self.assertRaises(ValueError):
+            stage(self.db, dict(self.key, revision="stale"))
+
+    def available(self, language):
+        rows = self.db.execute("SELECT * FROM content_available WHERE language=%s", (language,))
+        self.assertEqual([x.name for x in rows.description],
+                         ["id", "question_id", "language", "revision", "difficulty",
+                          "task", "technology", "prompt"])
+        return [r[0] for r in rows]
+
+    def decide(self, rid, action, actor="a"):
+        self.db.execute(
+            "INSERT INTO content_decision(revision_id,actor,reason,action) VALUES (%s,%s,'test',%s)",
+            (rid, actor, action))
+
+    def test_review_and_translation(self):
+        stage(self.db, self.key)
+        self.decide(1, "validate")
+        with self.assertRaises(psycopg.Error), self.db.transaction():
+            self.decide(1, "approve")
+        self.decide(1, "endorse")
+        with self.assertRaises(psycopg.Error), self.db.transaction():
+            self.decide(1, "approve")
+        self.decide(1, "approve", "b")
+        self.assertEqual(self.available("en"), [1])
+        self.assertEqual(self.available("bg"), [])
+        for lang, version in (("bg", 1), ("en", 2)):
+            rid, = self.db.execute(
+                """INSERT INTO content_revision(question_id,language,revision,difficulty,task,
+                       technology,prompt,reference,alternative,mistake,rubric)
+                   SELECT question_id,%s,%s,difficulty,task,technology,'updated',reference,
+                       alternative,mistake,rubric FROM content_revision WHERE id=1 RETURNING id""",
+                (lang, version)).fetchone()
+            self.assertEqual(self.available("en"), [1])
+            self.decide(rid, "validate")
+            self.decide(rid, "endorse")
+            self.decide(rid, "approve", "b")
+            self.assertEqual(self.available(lang), [rid])
+        self.decide(rid, "retire")
+        self.assertEqual(self.available("en"), [])
+        self.assertEqual(len(self.available("bg")), 1)
+        self.decide(2, "reject")
+        with self.assertRaises(psycopg.Error), self.db.transaction():
+            self.decide(2, "validate")
