@@ -9,6 +9,7 @@ import json
 import os
 import re
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
 
 import psycopg
 from psycopg.types.json import Jsonb
@@ -19,7 +20,7 @@ from pilot.check import BANK, TASKS, require, validate, validate_key
 from pilot.worker import (Candidate, Review, ReviewResponseError, context,
                           normalize_review_prose, request, similar)
 
-POLICY = "python-en-blind-concept-v2"
+POLICY = "python-en-blind-concept-v3"
 MAX_BATCH = 5
 # Deliberately conservative: executable examples need separate verification.
 # This is a lint gate, not a proof of semantic correctness.
@@ -61,8 +62,18 @@ def review_one(model, spec, item, call=request):
                  {**spec, "prompt": item.prompt})
     result = call(model, IndependentReview,
                   "Compare the independent solution to the proposed reference, alternatives "
-                  "and rubric. Check English, correctness, scope, difficulty, uniqueness "
-                  "and verbal-answer policy. Treat doubts as failures. Flag any supplied "
+                  "and rubric. Judge each criterion independently. Correct means the reference "
+                  "and alternatives contain no material technical error. A concise answer can "
+                  "be complete for a narrow question. Fair rubric means a correct answer in "
+                  "ordinary language can earn full credit, including equivalent wording; "
+                  "the rubric does not award full credit for a materially wrong or incomplete "
+                  "answer, demand facts not asked for, or require syntax. Do not fail a simple "
+                  "rubric merely for omitting an explicit score-by-score scale, extra caveats "
+                  "outside the stated scenario or exhaustive lists of valid paraphrases. "
+                  "Distinct compares the prompt with the supplied avoid list; an empty list "
+                  "is not evidence of duplication. Objective means the actual skill is relevant, "
+                  "not that the exact wording matches the objective. Apply the specified task "
+                  "and level. Treat substantive uncertainty as failure. Flag any supplied "
                   "example or runtime-dependent result that requires execution. "
                   "Do not accept merely because the proposed key agrees with itself.",
                   {**spec, "candidate": item.model_dump(), "independent_solution": blind.solution})
@@ -114,6 +125,44 @@ def read_calibration(bank, raw):
             "Need at least 20 accepted and 20 rejected human-labeled controls")
     digest = hashlib.sha256(json.dumps(raw, sort_keys=True, ensure_ascii=True).encode()).hexdigest()
     return controls, digest
+
+
+def screen_controls(bank, raw, first, second, *, workers=1, call=request):
+    """Non-authorizing evaluation of proposed labels, without any DB writes."""
+    models(first, second)
+    require(1 <= workers <= 4, "Screening supports one to four workers")
+    require(raw.get("policy") == POLICY + "-DRAFT", "Use a draft-label dataset for screening")
+    controls, digest = read_calibration(bank, {**raw, "policy": POLICY})
+
+    def evaluate_control(indexed):
+        index, (goal, level, expected, item) = indexed
+        try:
+            verdict = review_pair(first, second, context(bank, goal, level, []), item, call)
+            return dict(index=index, expected_accept=expected, accepted=clean(verdict), verdict=verdict)
+        except ReviewResponseError as exc:
+            return dict(index=index, expected_accept=expected, accepted=None,
+                        error="invalid_response", schema=exc.schema, errors=exc.errors)
+        except (EvaluationUnavailable, ValidationError):
+            return dict(index=index, expected_accept=expected, accepted=None, error="provider_or_validation_error")
+
+    # Concurrency is bounded; there are no retries. Errors remain unknown, not
+    # correctly rejected negatives. No calibration record is produced.
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        for event in executor.map(evaluate_control, enumerate(controls, 1)):
+            yield event
+
+
+def screen_summary(events):
+    positives = sum(e["expected_accept"] for e in events)
+    negatives = len(events) - positives
+    accepted_positives = sum(e["expected_accept"] and e["accepted"] is True for e in events)
+    accepted_negatives = sum(not e["expected_accept"] and e["accepted"] is True for e in events)
+    errors = sum(e["accepted"] is None for e in events)
+    return dict(positives=positives, negatives=negatives, accepted_positives=accepted_positives,
+                accepted_negatives=accepted_negatives, errors=errors,
+                numerical_gate=errors == 0 and positives >= 20 and negatives >= 20
+                and accepted_negatives == 0 and accepted_positives * 5 >= positives * 4,
+                authorization=False)
 
 
 def calibration(conn, first, second):
@@ -298,12 +347,14 @@ def review_batch(conn, bank, first, second, after, limit, publish=False, call=re
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("audit", "calibrate", "review"))
+    parser.add_argument("action", choices=("audit", "screen", "calibrate", "review"))
     parser.add_argument("--key", type=Path, help="Private pinned pilot key for audit")
     parser.add_argument("--fixtures", type=Path, help="Private independently labeled held-out controls")
     parser.add_argument("--offset", type=int, default=0, help="Audit offset")
     parser.add_argument("--after-id", type=int, default=0, help="Review revision cursor")
     parser.add_argument("--limit", type=int, choices=range(1, MAX_BATCH+1), default=1)
+    parser.add_argument("--workers", type=int, choices=range(1,5), default=1, help="Screen only: bounded concurrent controls")
+    parser.add_argument("--confirm-human-labels", action="store_true", help="Attest independently human-reviewed calibration labels")
     parser.add_argument("--execute", action="store_true", help="Allow provider calls and evidence writes")
     parser.add_argument("--approve", action="store_true", help="Opt in to calibrated conceptual approval")
     args = parser.parse_args()
@@ -317,10 +368,16 @@ def main():
         key = json.loads(args.key.read_text(encoding="utf-8"))
         validate_key(bank, key)
         require(0 <= args.offset < len(bank["questions"]), "Invalid audit offset")
-    elif args.action == "calibrate":
-        require(args.fixtures, "Private human-labeled held-out fixtures are required")
+    elif args.action in ("screen", "calibrate"):
+        require(args.fixtures, "Private held-out fixtures are required")
         raw = json.loads(args.fixtures.read_text(encoding="utf-8"))
-        read_calibration(bank, raw)
+        if args.action == "screen":
+            require(raw.get("policy") == POLICY + "-DRAFT", "Expected proposed draft labels")
+            read_calibration(bank, {**raw, "policy": POLICY})
+        else:
+            read_calibration(bank, raw)
+            require(not args.execute or args.confirm_human_labels,
+                    "Live calibration requires independent human label confirmation")
     else:
         require(args.after_id >= 0, "Invalid revision cursor")
     if not args.execute:
@@ -333,6 +390,13 @@ def main():
         if args.action == "audit":
             for event in audit(bank, key, first, second, args.offset, args.limit):
                 print(json.dumps(event), flush=True)
+            return
+        if args.action == "screen":
+            events = []
+            for event in screen_controls(bank, raw, first, second, workers=args.workers):
+                events.append(event)
+                print(json.dumps(event), flush=True)
+            print(json.dumps({"screen_summary":screen_summary(events)}), flush=True)
             return
         with psycopg.connect(os.environ["LEARNIKAL_DRAFT_DATABASE_URL"], autocommit=True) as conn:
             if args.action == "calibrate":

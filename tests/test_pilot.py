@@ -109,3 +109,24 @@ class PilotTests(unittest.TestCase):
         with patch("pilot.worker._provider_text", return_value='{"correct":true}'):
             with self.assertRaises(ReviewResponseError):
                 request("test", IndependentReview, "test", {})
+
+
+    def test_screen_summary_never_authorizes_and_errors_are_not_rejections(self):
+        from pilot.pipeline import screen_summary
+        events = ([{"expected_accept":True,"accepted":True}]*16
+                  + [{"expected_accept":True,"accepted":False}]*4
+                  + [{"expected_accept":False,"accepted":False}]*20)
+        result = screen_summary(events)
+        self.assertTrue(result["numerical_gate"])
+        self.assertFalse(result["authorization"])
+        events[-1] = {"expected_accept":False,"accepted":None}
+        result = screen_summary(events)
+        self.assertFalse(result["numerical_gate"])
+        self.assertEqual(result["errors"], 1)
+        events[-1]["accepted"] = True
+        self.assertFalse(screen_summary(events)["numerical_gate"])
+
+    def test_draft_labels_cannot_enter_calibration(self):
+        from pilot.pipeline import read_calibration, POLICY
+        with self.assertRaisesRegex(ValueError, "policy mismatch"):
+            read_calibration(self.bank, {"policy":POLICY+"-DRAFT","items":[]})
