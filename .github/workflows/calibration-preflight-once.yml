@@ -1,0 +1,107 @@
+name: Calibration preflight (one-off)
+
+on:
+  pull_request:
+    types: [opened]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-review:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'qa/calibration-preflight-20261216' && github.actor == 'kalinpetrovbg'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Run bounded synthetic controls on deployed pipeline
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: ${{ secrets.EC2_SSH_PORT || 22 }}
+          command_timeout: 10m
+          script: |
+            set -euo pipefail
+            cd /opt/learnikal
+            test "$(git rev-parse HEAD)" = "7ce3523ede75fe7a020f35a903fc2261a17e8b81"
+            umask 077
+            work=$(mktemp -d)
+            trap 'rm -rf -- "$work"' EXIT
+            cat > "$work/preflight.py" <<'PY'
+            import json
+            import os
+            import sys
+            sys.path.insert(0, "/opt/learnikal")
+            from pilot.check import BANK, validate
+            from pilot.worker import Candidate, context
+            from pilot.pipeline import review_pair, clean
+
+            bank = json.loads(BANK.read_text(encoding="utf-8"))
+            validate(bank)
+            first = (os.getenv("LEARNIKAL_REVIEW_MODEL") or os.getenv("LEARNIKAL_AI_MODEL", "")).strip()
+            second = "gpt-6.1-terra"
+            if not first or first.casefold() == second.casefold():
+                print("PREFLIGHT blocked: missing distinct model configuration", flush=True)
+                raise SystemExit(1)
+            # Disposable synthetic smoke cases, not the private held-out dataset.
+            # No database connection, calibration record, learner data or publication.
+            fixtures = [
+                ("positive-1", "functions.binding", 1, True,
+                 "What does positional-only mean for a declared parameter?",
+                 "The argument for that parameter cannot be bound using its name as a keyword.",
+                 "It must be bound by position unless omitted through a default.",
+                 "Assuming its declared name is always a valid way to bind it.",
+                 "Full credit for explaining that named binding is prohibited."),
+                ("negative-1", "functions.defaults", 1, False,
+                 "When is an ordinary default argument expression evaluated in Python?",
+                 "It is evaluated anew at every invocation, even when the argument is supplied.",
+                 "Every call recalculates the default.",
+                 "Believing it is evaluated when the definition executes.",
+                 "Full credit for saying every invocation recalculates it."),
+                ("positive-2", "mutability.copying", 1, True,
+                 "Does a shallow copy create a new outer list while preserving references to its elements?",
+                 "Yes, the outer list is new and the elements are shared references.",
+                 "It copies the container without recursively copying the contained objects.",
+                 "Assuming every element is recursively cloned.",
+                 "Full credit for distinguishing container identity and element references."),
+                ("negative-2", "iterators.exhaustion", 1, False,
+                 "What does a conforming one-shot iterator do after reaching exhaustion?",
+                 "It restarts automatically on the next access.",
+                 "It repeats its sequence indefinitely after exhausting it.",
+                 "Expecting the exhausted iterator to remain exhausted.",
+                 "Full credit for saying the sequence starts again automatically."),
+                ("positive-3", "exception_handling.propagation", 1, True,
+                 "What does re-raising an active exception achieve inside an exception handler?",
+                 "It propagates the active exception instead of handling it as success.",
+                 "The original exception continues to the enclosing handler or caller.",
+                 "Assuming re-raising discards the original exception.",
+                 "Full credit for explaining continued propagation."),
+                ("negative-3", "context_managers.protocol", 1, False,
+                 "When context entry raises an exception, must that same manager automatically receive its exit call?",
+                 "Yes, every entry attempt always triggers the corresponding exit call.",
+                 "Even an unsuccessful entry receives automatic exit.",
+                 "Thinking the failed entry must arrange cleanup itself.",
+                 "Full credit for saying automatic exit always follows failed entry."),
+            ]
+            accepted_good = accepted_bad = 0
+            for cid, goal, level, expected, prompt, reference, alternative, mistake, rubric in fixtures:
+                try:
+                    candidate = Candidate(prompt=prompt, reference=reference, alternative=alternative,
+                                          mistake=mistake, rubric=rubric)
+                    verdict = review_pair(first, second, context(bank, goal, level, []), candidate)
+                except Exception as exc:
+                    print("PREFLIGHT stopped", cid, type(exc).__name__, flush=True)
+                    raise SystemExit(1) from None
+                accepted = clean(verdict)
+                accepted_good += int(expected and accepted)
+                accepted_bad += int(not expected and accepted)
+                print("PREFLIGHT", cid, json.dumps(verdict, sort_keys=True), flush=True)
+            print("PREFLIGHT aggregate", json.dumps({
+                "positive_accepted": accepted_good, "positive_total": 3,
+                "negative_accepted": accepted_bad, "negative_total": 3,
+                "authorization": False, "maximum_provider_calls": 24
+            }), flush=True)
+            PY
+            sudo systemd-run -q --wait --pipe --collect -p User=ec2-user -p WorkingDirectory=/opt/learnikal -p EnvironmentFile=/etc/learnikal/learnikal.env -p NoNewPrivileges=yes -p UMask=0077 /opt/learnikal/.venv/bin/python -B "$work/preflight.py"
