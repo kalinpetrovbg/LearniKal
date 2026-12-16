@@ -124,31 +124,57 @@ class RevisionTests(unittest.TestCase):
 
 
     def test_calibrated_review_evidence_and_approval(self):
+        from unittest.mock import patch, Mock
         stage(self.db, self.key)
         first, second = "first-model", "second-model"
-        good = {"first": [], "second": [], "local": []}
+        conn = Mock(wraps=self.db)
+        conn.autocommit = True
+        bank = json.loads(BANK.read_text(encoding="utf-8"))
+        goal = "functions.defaults"
+        items = [
+            "Why should the lifetime of a fallback value be part of an API contract?",
+            "What ownership guarantee prevents cross-request sharing of omitted options?",
+            "Why can an optional setting need an explicit distinction from omission?",
+            "How can a default configuration be selected without changing caller data?",
+            "Which lifecycle boundary matters when choosing a time-dependent default?",
+        ]
+        for prompt in items:
+            item = Candidate(prompt=prompt, reference="fixture", alternative="fixture",
+                             mistake="fixture", rubric="fixture")
+            self.assertEqual(generate(
+                conn,bank,goal,2,10,"writer",first,
+                Mock(side_effect=[item,Review(**dict.fromkeys(Review.model_fields,True))])),
+                "draft")
+        ids = [row[0] for row in self.db.execute(
+            "SELECT revision_id FROM content_generation_evidence ORDER BY revision_id")]
+        self.assertEqual(len(ids),5)
+        def good():
+            return {"first": [], "second": [], "local": []}
         held = {"first": [], "second": ["correct"], "local": []}
-        self.assertEqual(pipeline.record(self.db, 1, first, second, good, True), "approval_blocked")
-        self.assertEqual(self.available("en"), [])
-        sql = """INSERT INTO content_calibration
-                 (policy,reviewer_a,reviewer_b,fixture_digest,positives,negatives,
-                  accepted_positives,accepted_negatives)
-                 VALUES (%s,%s,%s,%s,20,20,%s,%s)"""
-        args = (pipeline.POLICY, first, second, "a"*64)
-        self.db.execute(sql, (*args, 18, 0))
-        self.assertIsNotNone(pipeline.calibration(self.db, first, second))
-        self.assertIsNone(pipeline.calibration(self.db, second, first))
-        self.assertEqual(pipeline.record(self.db, 2, first, second, held, True), "held")
-        self.assertEqual(pipeline.record(self.db, 3, first, second, good), "screened")
-        self.assertEqual(self.available("en"), [])
-        self.assertEqual(pipeline.record(self.db, 4, first, second, good, True), "approved")
-        self.assertEqual(self.available("en"), [4])
-        self.assertEqual(pipeline.record(self.db, 4, first, second, good, True), "changed")
-        self.assertEqual(self.db.execute("SELECT count(*) FROM content_decision").fetchone(), (3,))
-        self.assertEqual(self.db.execute("SELECT count(*) FROM content_review_evidence").fetchone(), (4,))
-        with self.assertRaises(psycopg.Error), self.db.transaction():
-            self.db.execute("UPDATE content_review_evidence SET policy='changed'")
-        self.db.execute(sql, (*args, 20, 1))
-        self.assertIsNone(pipeline.calibration(self.db, first, second))
-        self.assertEqual(pipeline.record(self.db, 5, first, second, good, True), "approval_blocked")
-        self.assertEqual(self.available("en"), [4])
+        with patch.dict(os.environ, {"LEARNIKAL_AUTO_APPROVE":"true"}):
+            self.assertEqual(pipeline.record(self.db, ids[0], first, second, good(), True), "approval_blocked")
+            self.assertEqual(self.available("en"), [])
+            sql = """INSERT INTO content_calibration
+                     (policy,reviewer_a,reviewer_b,fixture_digest,positives,negatives,
+                      accepted_positives,accepted_negatives)
+                     VALUES (%s,%s,%s,%s,20,20,%s,%s)"""
+            args = (pipeline.POLICY, first, second, "a"*64)
+            self.db.execute(sql, (*args, 18, 0))
+            self.assertIsNotNone(pipeline.calibration(self.db, first, second))
+            self.assertIsNone(pipeline.calibration(self.db, second, first))
+            self.assertEqual(pipeline.record(self.db, 1, first, second, good(), True), "held")
+            self.assertEqual(pipeline.record(self.db, ids[1], first, second, held, True), "held")
+            self.assertEqual(pipeline.record(self.db, ids[2], first, second, good()), "screened")
+            self.assertEqual(self.available("en"), [])
+            self.assertEqual(pipeline.record(self.db, ids[3], first, second, good(), True), "approved")
+            self.assertEqual(self.available("en"), [ids[3]])
+            self.assertEqual(pipeline.record(self.db, ids[3], first, second, good(), True), "changed")
+            self.assertEqual(self.db.execute("SELECT count(*) FROM content_decision").fetchone(), (3,))
+            self.assertEqual(self.db.execute("SELECT count(*) FROM content_review_evidence").fetchone(), (5,))
+            with self.assertRaises(psycopg.Error), self.db.transaction():
+                self.db.execute("UPDATE content_review_evidence SET policy='changed'")
+            self.db.execute(sql, (*args, 20, 1))
+            self.assertIsNone(pipeline.calibration(self.db, first, second))
+            self.assertEqual(pipeline.record(self.db, ids[4], first, second, good(), True), "approval_blocked")
+            self.assertEqual(pipeline.record(self.db, ids[4], "writer", second, good(), True), "held")
+            self.assertEqual(self.available("en"), [ids[3]])

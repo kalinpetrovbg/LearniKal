@@ -123,7 +123,7 @@ def full(rows, target):
     return sum(state in ("draft", "validated", "approved") for _, state in rows) >= target
 
 
-def persist(conn, goal, level, item, target):
+def persist(conn, goal, level, item, target, writer, reviewer):
     # Recheck after the model calls. No database lock is held during inference.
     with conn.transaction():
         conn.execute("SELECT pg_advisory_xact_lock(60156802)")
@@ -135,18 +135,20 @@ def persist(conn, goal, level, item, target):
         digest = hashlib.sha256(normalize(item.prompt).encode()).hexdigest()
         qid = "generated." + digest
         conn.execute("INSERT INTO content_question(id,objective_id) VALUES (%s,%s)", (qid,goal))
-        conn.execute(
+        rid, = conn.execute(
             """INSERT INTO content_revision(question_id,language,revision,difficulty,task,
                    technology,prompt,reference,alternative,mistake,rubric)
-               VALUES (%s,'en',1,%s,%s,'Python 3.11',%s,%s,%s,%s,%s)""",
+               VALUES (%s,'en',1,%s,%s,'Python 3.11',%s,%s,%s,%s,%s) RETURNING id""",
             (qid,level,TASKS[level],item.prompt,item.reference,item.alternative,item.mistake,item.rubric)
-        )
+        ).fetchone()
+        conn.execute("""INSERT INTO content_generation_evidence(revision_id,writer_model,initial_reviewer,policy)
+                        VALUES (%s,%s,%s,%s)""", (rid,writer,reviewer,VERSION))
         return "draft"
 
 
 def generate(conn, bank, goal, level, target, writer, reviewer, call=request):
     require(conn.autocommit, "Use an autocommit connection for background work")
-    require(writer != reviewer and writer and reviewer, "Set two separate models")
+    require(writer and reviewer and writer.casefold() != reviewer.casefold(), "Set two separate models")
     require(goal in bank["objectives"] and level in LEVELS and 1 <= target <= 10,
             "Invalid generation target")
     row = conn.execute("SELECT goal FROM content_objective WHERE id=%s", (goal,)).fetchone()
@@ -164,7 +166,7 @@ def generate(conn, bank, goal, level, target, writer, reviewer, call=request):
     issues = assess(reviewer, spec, item, call)
     if issues:
         return "held:" + ",".join(issues)
-    return persist(conn, goal, level, item, target)
+    return persist(conn, goal, level, item, target, writer, reviewer)
 
 
 def main():

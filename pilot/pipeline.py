@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
 
 from learnikal.evaluator import EvaluationUnavailable
 from pilot.check import BANK, TASKS, require, validate, validate_key
-from pilot.worker import Candidate, Review, context, normalize, request, similar
+from pilot.worker import Candidate, Review, context, request, similar
 
 POLICY = "python-en-blind-concept-v1"
 MAX_BATCH = 5
@@ -188,12 +188,16 @@ def record(conn, rid, first, second, verdict, publish=False):
         # Shared lock prevents publishing while calibration is in progress.
         # This is held only during a database transaction, never model inference.
         conn.execute("SELECT pg_advisory_xact_lock_shared(60156803)")
+        conn.execute("SELECT pg_advisory_xact_lock(60156802)")
         row = conn.execute(
-            """SELECT r.question_id,r.language,r.revision FROM content_revision r
-               WHERE r.id=%s FOR UPDATE""", (rid,)).fetchone()
+            """SELECT r.question_id,r.language,r.revision,r.prompt,r.difficulty,r.task,r.technology,
+                      q.objective_id,o.goal,r.reference,r.alternative,r.mistake,r.rubric
+               FROM content_revision r JOIN content_question q ON q.id=r.question_id
+               JOIN content_objective o ON o.id=q.objective_id
+               WHERE r.id=%s FOR UPDATE OF r""", (rid,)).fetchone()
         if not row:
             return "missing"
-        qid, language, revision = row
+        qid, language, revision, prompt, level, task, tech, goal, objective, reference, alternative, mistake, rubric = row
         conn.execute("SELECT id FROM content_question WHERE id=%s FOR UPDATE", (qid,))
         state = conn.execute("SELECT state FROM content_status WHERE id=%s", (rid,)).fetchone()
         latest = conn.execute(
@@ -201,6 +205,34 @@ def record(conn, rid, first, second, verdict, publish=False):
             (qid, language)).fetchone()[0]
         if state[0] != "draft" or latest != revision:
             return "changed"
+        local = verdict.setdefault("local", [])
+        if EXAMPLE.search(prompt) and "example_check_required" not in local:
+            local.append("example_check_required")
+        if publish:
+            bank = json.loads(BANK.read_text(encoding="utf-8"))
+            if (language != "en" or goal not in bank["objectives"]
+                    or objective != bank["objectives"][goal] or task != TASKS.get(level)
+                    or tech != "Python 3.11"):
+                local.append("outside_calibrated_scope")
+            try:
+                Candidate(prompt=prompt,reference=reference,alternative=alternative,
+                          mistake=mistake,rubric=rubric)
+            except (ValidationError, ValueError):
+                local.append("candidate_validation")
+            provenance = conn.execute(
+                "SELECT writer_model FROM content_generation_evidence WHERE revision_id=%s",
+                (rid,)).fetchone()
+            if not qid.startswith("generated.") or not provenance:
+                local.append("manual_release_required")
+            elif provenance[0].casefold() in (first.casefold(), second.casefold()):
+                local.append("writer_cannot_review")
+            others = conn.execute(
+                """SELECT r.prompt FROM content_revision r WHERE r.language='en'
+                   AND r.question_id<>%s AND NOT EXISTS (SELECT 1 FROM content_revision newer
+                     WHERE newer.question_id=r.question_id AND newer.language=r.language
+                     AND newer.revision>r.revision)""", (qid,))
+            if similar(prompt, (r[0] for r in others)) and "duplicate" not in local:
+                local.append("duplicate")
         cal = calibration(conn, first, second) if publish else None
         evidence, = conn.execute(
             """INSERT INTO content_review_evidence
@@ -211,7 +243,7 @@ def record(conn, rid, first, second, verdict, publish=False):
             return "held"
         if not publish:
             return "screened"
-        if not cal or language != "en":
+        if not cal or os.getenv("LEARNIKAL_AUTO_APPROVE") != "true":
             return "approval_blocked"
         reason = f"Offline policy {POLICY}; evidence {evidence}; calibration {cal}"
         for action, actor in (("validate", "quality-pipeline"),

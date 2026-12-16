@@ -136,3 +136,14 @@ CREATE OR REPLACE TRIGGER immutable BEFORE UPDATE OR DELETE ON content_calibrati
     FOR EACH ROW EXECUTE FUNCTION content_immutable();
 CREATE OR REPLACE TRIGGER immutable BEFORE UPDATE OR DELETE ON content_review_evidence
     FOR EACH ROW EXECUTE FUNCTION content_immutable();
+
+CREATE TABLE IF NOT EXISTS content_generation_evidence (
+    revision_id bigint PRIMARY KEY REFERENCES content_revision(id),
+    writer_model text NOT NULL CHECK (btrim(writer_model) <> ''),
+    initial_reviewer text NOT NULL CHECK (btrim(initial_reviewer) <> ''
+                                       AND lower(initial_reviewer) <> lower(writer_model)),
+    policy text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE OR REPLACE TRIGGER immutable BEFORE UPDATE OR DELETE ON content_generation_evidence
+    FOR EACH ROW EXECUTE FUNCTION content_immutable();

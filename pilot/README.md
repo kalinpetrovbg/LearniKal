@@ -132,8 +132,8 @@ first; this pipeline reviews the resulting drafts. Use `--after-id` to
 advance the review cursor. Review mode writes append-only evidence and does
 not publish by default.
 
-Automatic approval is intentionally restricted to conceptual English Python
-3.11 items from the pilot objectives. Executable examples, uncertain results,
+Automatic approval is intentionally restricted to newly generated conceptual English Python
+3.11 items from the pilot objectives, with recorded writer provenance. The two reviewers must differ from the writer. Original pilot items and older drafts without provenance still require manual release. Set the draft model to a third distinct model. Executable examples, uncertain results,
 potential duplicates and any failed criterion remain held. Supplied examples
 need separately verified evidence and manual review; the auto gate cannot
 certify their runtime behavior. To enable the limited automatic path:
