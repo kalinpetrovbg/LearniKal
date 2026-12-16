@@ -8,6 +8,7 @@ import psycopg
 from pilot.check import BANK, validate
 from pilot.stage import stage
 from pilot.worker import Candidate, Review, generate, similar
+from pilot import pipeline
 
 DSN = os.getenv("LEARNIKAL_TEST_DATABASE_URL")
 ROOT = Path(__file__).resolve().parents[1]
@@ -120,3 +121,34 @@ class RevisionTests(unittest.TestCase):
         self.decide(2, "reject")
         with self.assertRaises(psycopg.Error), self.db.transaction():
             self.decide(2, "validate")
+
+
+    def test_calibrated_review_evidence_and_approval(self):
+        stage(self.db, self.key)
+        first, second = "first-model", "second-model"
+        good = {"first": [], "second": [], "local": []}
+        held = {"first": [], "second": ["correct"], "local": []}
+        self.assertEqual(pipeline.record(self.db, 1, first, second, good, True), "approval_blocked")
+        self.assertEqual(self.available("en"), [])
+        sql = """INSERT INTO content_calibration
+                 (policy,reviewer_a,reviewer_b,fixture_digest,positives,negatives,
+                  accepted_positives,accepted_negatives)
+                 VALUES (%s,%s,%s,%s,20,20,%s,%s)"""
+        args = (pipeline.POLICY, first, second, "a"*64)
+        self.db.execute(sql, (*args, 18, 0))
+        self.assertIsNotNone(pipeline.calibration(self.db, first, second))
+        self.assertIsNone(pipeline.calibration(self.db, second, first))
+        self.assertEqual(pipeline.record(self.db, 2, first, second, held, True), "held")
+        self.assertEqual(pipeline.record(self.db, 3, first, second, good), "screened")
+        self.assertEqual(self.available("en"), [])
+        self.assertEqual(pipeline.record(self.db, 4, first, second, good, True), "approved")
+        self.assertEqual(self.available("en"), [4])
+        self.assertEqual(pipeline.record(self.db, 4, first, second, good, True), "changed")
+        self.assertEqual(self.db.execute("SELECT count(*) FROM content_decision").fetchone(), (3,))
+        self.assertEqual(self.db.execute("SELECT count(*) FROM content_review_evidence").fetchone(), (4,))
+        with self.assertRaises(psycopg.Error), self.db.transaction():
+            self.db.execute("UPDATE content_review_evidence SET policy='changed'")
+        self.db.execute(sql, (*args, 20, 1))
+        self.assertIsNone(pipeline.calibration(self.db, first, second))
+        self.assertEqual(pipeline.record(self.db, 5, first, second, good, True), "approval_blocked")
+        self.assertEqual(self.available("en"), [4])
