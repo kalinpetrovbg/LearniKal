@@ -1,0 +1,69 @@
+name: Private calibration draft screen v3 (one-off)
+
+on:
+  pull_request:
+    types: [opened]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  screen:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'qa/v3-private-screen-run' && github.actor == 'kalinpetrovbg'
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - name: Screen forty private draft controls
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: ${{ secrets.EC2_SSH_PORT || 22 }}
+          command_timeout: 14m
+          script: |
+            set -euo pipefail
+            umask 077
+            d="$HOME/.learnikal-cal-v3-screen"
+            test -f "$d/key.pem"
+            trap 'rm -rf -- "$d"' EXIT
+            test "$(git -C /opt/learnikal rev-parse HEAD)" = "ab4841cc09220ac151096185ffd8c8abfc1f0da9"
+            openssl pkey -in "$d/key.pem" -pubout -outform DER | sha256sum | grep -q '^db8464311ac8134980d656d19e880194460a9cd93d36634a35eee42491cfc33e '
+            cat > "$d/encrypted.b64" <<'BUNDLE'
+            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
+            BUNDLE
+            python=/usr/bin/python3
+            if ! "$python" -c 'import cryptography.hazmat.primitives.ciphers.aead' 2>/dev/null; then
+              python=/opt/learnikal/.venv/bin/python
+            fi
+            "$python" - "$d" <<'PY'
+            import base64, gzip, hashlib, json, pathlib, sys
+            from cryptography.hazmat.primitives import serialization, hashes
+            from cryptography.hazmat.primitives.asymmetric import padding
+            from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+            d = pathlib.Path(sys.argv[1])
+            bundle = base64.b64decode((d / "encrypted.b64").read_text().strip(), validate=True)
+            assert hashlib.sha256(bundle).hexdigest() == "cb950ef9463af04e6c0cd2dbb17496d9f998c3932101eaed6bd6c887fd1e3b07"
+            private = serialization.load_pem_private_key((d / "key.pem").read_bytes(), password=None)
+            key = private.decrypt(bundle[:384], padding.OAEP(mgf=padding.MGF1(algorithm=hashes.SHA256()), algorithm=hashes.SHA256(), label=None))
+            raw = gzip.decompress(AESGCM(key).decrypt(bundle[384:396], bundle[396:], b"LearniKal-v3-screen"))
+            assert hashlib.sha256(raw).hexdigest() == "e4901b0aafefbb69c4603a3b6d4d9570d199dc9b60ec552092cc8180f069213e"
+            data = json.loads(raw)
+            assert data["policy"] == "python-en-blind-concept-v3-DRAFT" and len(data["items"]) == 40
+            (d / "controls.json").write_bytes(raw)
+            (d / "key.pem").unlink()
+            (d / "encrypted.b64").unlink()
+            print("PRIVATE_SCREEN verified forty draft controls", flush=True)
+            PY
+            cat > "$d/run.py" <<'PY'
+            import os, sys
+            os.chdir("/opt/learnikal")
+            sys.path.insert(0, "/opt/learnikal")
+            from pilot.pipeline import main
+            os.environ["LEARNIKAL_REVIEW_MODEL"] = (os.getenv("LEARNIKAL_REVIEW_MODEL") or os.getenv("LEARNIKAL_AI_MODEL", "")).strip()
+            os.environ["LEARNIKAL_SECOND_REVIEW_MODEL"] = "gpt-6.1-terra"
+            sys.argv = ["pilot.pipeline", "screen", "--fixtures", sys.argv[1], "--execute", "--workers", "4"]
+            main()
+            PY
+            sudo systemd-run -q --wait --pipe --collect -p User=ec2-user -p WorkingDirectory=/opt/learnikal -p EnvironmentFile=/etc/learnikal/learnikal.env -p NoNewPrivileges=yes -p UMask=0077 /opt/learnikal/.venv/bin/python -B "$d/run.py" "$d/controls.json"
