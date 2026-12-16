@@ -140,12 +140,12 @@ certify their runtime behavior. To enable the limited automatic path:
 
 1. Prepare private independently human-labeled held-out controls, 40–60
    distinct questions, at least 20 valid and 20 invalid. The JSON shape is
-   `{"policy":"python-en-blind-concept-v2","items":[...]}`; each item contains
+   `{"policy":"python-en-blind-concept-v3","items":[...]}`; each item contains
    `objective`, `level`, `expected_accept` (boolean), and `candidate` with
    the same five fields as the worker's Candidate. Use valid-format conceptual
    questions with deliberately incorrect or ambiguous keys among the negative
    controls, not trivial malformed JSON. Do not reuse the pilot questions.
-2. Run `python -m pilot.pipeline calibrate --fixtures ../private/controls.json --execute`
+2. Run `python -m pilot.pipeline calibrate --fixtures ../private/controls.json --execute --confirm-human-labels`
    against the dedicated staging DB (`LEARNIKAL_DRAFT_DATABASE_URL`). This
    can incur up to 240 provider calls; no retries. Require zero false accepts
    and at least 80% accepted positives. This small-sample gate is an initial
@@ -166,3 +166,22 @@ requests bounded plain ASCII prose and reports sanitized schema/field error code
 A malformed or incomplete response still aborts calibration: no failed request
 is counted as a correctly rejected negative. Previous v1 calibration records
 cannot authorize v2 approval. No private marking key or raw output is logged.
+
+The v3 reviewer defines material correctness and rubric fairness separately.
+A concise rubric for a narrow task is sufficient only if it awards full credit
+for the correct reasoning, accepts equivalent wording, and does not reward
+wrong answers. Missing optional detail is not a failure. A new policy version
+invalidates old calibration evidence.
+
+For AI-proposed labels, keep the dataset policy as
+`python-en-blind-concept-v3-DRAFT` and use the non-authorizing screen:
+
+```sh
+python -m pilot.pipeline screen --fixtures ../private/controls-draft.json --execute --workers 4
+```
+
+This processes 40–60 items with at most four requests per item, no retries,
+and at most four concurrent controls. It writes no database records and
+cannot authorize approval even when the numerical threshold is met. Provider
+errors are unknown, not successful rejections. A trusted operator must obtain
+independent human label confirmation before using the calibration command.

@@ -147,3 +147,5 @@ historical scores. Extend coverage across the catalog in reviewed batches.
 ### Calibration troubleshooting
 
 The six-case live preflight on 16 December (run 49764453938) accepted the first positive and stopped on a ValidationError at the first negative. Its exact failing field was not logged. The v2 policy adds sanitized validation diagnostics and accepts common typographic English punctuation in blind solutions. It does not relax verdict validation or count provider failures as successful rejections. Fresh independent labels and a complete passing calibration are still required.
+
+The v2 repeat (run 49785946316) completed all six synthetic controls with zero validation errors, 2/3 proposed positives accepted and 0/3 negatives accepted. V3 defines substantive rubric defects separately from missing optional detail and adds a bounded non-authorizing draft-label screen. Human-reviewed held-out calibration remains required.
