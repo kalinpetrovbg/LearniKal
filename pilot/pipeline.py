@@ -16,9 +16,10 @@ from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
 
 from learnikal.evaluator import EvaluationUnavailable
 from pilot.check import BANK, TASKS, require, validate, validate_key
-from pilot.worker import Candidate, Review, context, request, similar
+from pilot.worker import (Candidate, Review, ReviewResponseError, context,
+                          normalize_review_prose, request, similar)
 
-POLICY = "python-en-blind-concept-v1"
+POLICY = "python-en-blind-concept-v2"
 MAX_BATCH = 5
 # Deliberately conservative: executable examples need separate verification.
 # This is a lint gate, not a proof of semantic correctness.
@@ -34,7 +35,9 @@ class BlindSolution(BaseModel):
     @field_validator("solution")
     @classmethod
     def bounded(cls, value):
-        require(bool(value) and len(value) <= 1600 and value.isascii(), "Invalid blind solution")
+        value = normalize_review_prose(value).strip()
+        require(bool(value) and len(value) <= 1600 and value.isascii()
+                and all(c.isprintable() or c in "\n\t" for c in value), "Invalid blind solution")
         return value
 
 
@@ -53,7 +56,7 @@ def review_one(model, spec, item, call=request):
     # reviewer's answer. The second explicitly compares the independently solved result.
     blind = call(model, BlindSolution,
                  "Solve the question independently in words. Identify ambiguity or uncertainty. "
-                 "Set needs_example_check when a code example, executable expression or "
+                 "Keep the solution under 1200 ASCII characters. Set needs_example_check when a code example, executable expression or "
                  "runtime-dependent claim needs independent execution or verification.",
                  {**spec, "prompt": item.prompt})
     result = call(model, IndependentReview,
@@ -337,6 +340,10 @@ def main():
             else:
                 for event in review_batch(conn, bank, first, second, args.after_id, args.limit, args.approve):
                     print(json.dumps(event), flush=True)
+    except ReviewResponseError as exc:
+        print(json.dumps({"status":"invalid_review_response", "policy":POLICY,
+                          "schema":exc.schema, "errors":exc.errors}), flush=True)
+        raise SystemExit(1) from None
     except (EvaluationUnavailable, ValidationError):
         print(json.dumps({"status":"provider_or_validation_error", "policy":POLICY}), flush=True)
         raise SystemExit(1) from None

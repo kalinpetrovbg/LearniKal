@@ -77,3 +77,35 @@ class PilotTests(unittest.TestCase):
                              "mistake":"m", "rubric":"r"}}
         with self.assertRaises(ValueError):
             read_calibration(self.bank, {"policy":POLICY, "items":[item]*40})
+
+
+    def test_blind_solution_normalizes_only_english_typographic_punctuation(self):
+        from pilot.pipeline import BlindSolution
+        from pydantic import ValidationError
+        data = {"solution": "Python’s default — not a new value…", "uncertain": False,
+                "needs_example_check": False}
+        self.assertEqual(BlindSolution.model_validate(data).solution,
+                         "Python's default - not a new value...")
+        for value in ("", "Код", "x\x00y", "x"*1601):
+            with self.subTest(value=value[:10]), self.assertRaises(ValidationError):
+                BlindSolution.model_validate(dict(data, solution=value))
+        with self.assertRaises(ValidationError):
+            BlindSolution.model_validate(dict(data, uncertain="false"))
+
+    def test_review_schema_error_is_sanitized(self):
+        from pilot.worker import request, ReviewResponseError
+        from pilot.pipeline import BlindSolution, IndependentReview
+        from unittest.mock import patch
+        malformed = json.dumps({"solution":"private answer key", "uncertain":"secret value",
+                                "needs_example_check":False})
+        with patch("pilot.worker._provider_text", return_value=malformed):
+            with self.assertRaises(ReviewResponseError) as caught:
+                request("test", BlindSolution, "test", {})
+        err = caught.exception
+        self.assertEqual(err.schema, "BlindSolution")
+        self.assertEqual(err.errors, [{"field":"uncertain", "type":"bool_type"}])
+        self.assertNotIn("secret value", str(err))
+        self.assertNotIn("private answer key", json.dumps(err.errors))
+        with patch("pilot.worker._provider_text", return_value='{"correct":true}'):
+            with self.assertRaises(ReviewResponseError):
+                request("test", IndependentReview, "test", {})
