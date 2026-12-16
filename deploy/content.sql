@@ -101,3 +101,49 @@ FROM (
     WHERE s.state IN ('approved','retired')
     ORDER BY r.question_id, r.language, r.revision DESC
 ) latest WHERE state='approved';
+
+-- Trusted offline review evidence. No model output or marking key is exposed
+-- by the learner views. A failed calibration supersedes older successes.
+CREATE TABLE IF NOT EXISTS content_calibration (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    policy text NOT NULL,
+    reviewer_a text NOT NULL,
+    reviewer_b text NOT NULL CHECK (lower(reviewer_a) <> lower(reviewer_b)),
+    fixture_digest text NOT NULL CHECK (fixture_digest ~ '^[0-9a-f]{64}$'),
+    positives integer NOT NULL CHECK (positives >= 20),
+    negatives integer NOT NULL CHECK (negatives >= 20),
+    accepted_positives integer NOT NULL CHECK (accepted_positives BETWEEN 0 AND positives),
+    accepted_negatives integer NOT NULL CHECK (accepted_negatives BETWEEN 0 AND negatives),
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS content_review_evidence (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    revision_id bigint NOT NULL REFERENCES content_revision(id),
+    policy text NOT NULL,
+    reviewer_a text NOT NULL,
+    reviewer_b text NOT NULL CHECK (lower(reviewer_a) <> lower(reviewer_b)),
+    verdict jsonb NOT NULL,
+    calibration_id bigint REFERENCES content_calibration(id),
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS content_review_evidence_revision
+    ON content_review_evidence(revision_id, id DESC);
+CREATE INDEX IF NOT EXISTS content_calibration_policy_models
+    ON content_calibration(policy, reviewer_a, reviewer_b, id DESC);
+CREATE OR REPLACE TRIGGER immutable BEFORE UPDATE OR DELETE ON content_calibration
+    FOR EACH ROW EXECUTE FUNCTION content_immutable();
+CREATE OR REPLACE TRIGGER immutable BEFORE UPDATE OR DELETE ON content_review_evidence
+    FOR EACH ROW EXECUTE FUNCTION content_immutable();
+
+CREATE TABLE IF NOT EXISTS content_generation_evidence (
+    revision_id bigint PRIMARY KEY REFERENCES content_revision(id),
+    writer_model text NOT NULL CHECK (btrim(writer_model) <> ''),
+    initial_reviewer text NOT NULL CHECK (btrim(initial_reviewer) <> ''
+                                       AND lower(initial_reviewer) <> lower(writer_model)),
+    policy text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE OR REPLACE TRIGGER immutable BEFORE UPDATE OR DELETE ON content_generation_evidence
+    FOR EACH ROW EXECUTE FUNCTION content_immutable();

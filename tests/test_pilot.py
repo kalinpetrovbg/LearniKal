@@ -37,3 +37,43 @@ class PilotTests(unittest.TestCase):
             validate(dict(self.bank, state="approved"))
         with self.assertRaises(ValueError):
             validate(dict(self.bank, questions=self.bank["questions"][1:]))
+
+
+    def test_blind_review_is_independent_and_example_gate_is_conservative(self):
+        from pilot.pipeline import BlindSolution, IndependentReview, review_pair, clean
+        from pilot.worker import Candidate, context
+        from unittest.mock import Mock
+        item = Candidate(prompt="Why can caller ownership matter when choosing resource cleanup?",
+                         reference="private reference", alternative="private alternative",
+                         mistake="private misconception", rubric="private marking criteria")
+        spec = context(self.bank, "context_managers.composition", 4, [])
+        blind = BlindSolution(solution="The owner controls the lifetime.",
+                              uncertain=False, needs_example_check=False)
+        review = IndependentReview(**{k: k != "needs_example_check"
+                                      for k in IndependentReview.model_fields})
+        call = Mock(side_effect=[blind, review, blind, review])
+        result = review_pair("a", "b", spec, item, call)
+        self.assertTrue(clean(result))
+        self.assertEqual([x.args[0] for x in call.call_args_list], ["a","a","b","b"])
+        for i in (0, 2):
+            data = call.call_args_list[i].args[3]
+            self.assertNotIn("candidate", data)
+            self.assertNotIn("private reference", json.dumps(data))
+        call = Mock(side_effect=[blind, review, blind, review])
+        example = item.model_copy(update={"prompt": "What does len([]) return?"})
+        self.assertFalse(clean(review_pair("a", "b", spec, example, call)))
+        call = Mock(side_effect=[blind, review, blind.model_copy(update={"uncertain":True}), review])
+        self.assertFalse(clean(review_pair("a", "b", spec, item, call)))
+        with self.assertRaises(ValueError):
+            review_pair("same", "SAME", spec, item, Mock())
+
+    def test_calibration_rejects_small_or_reused_controls(self):
+        from pilot.pipeline import read_calibration, POLICY
+        with self.assertRaises(ValueError):
+            read_calibration(self.bank, {"policy":POLICY, "items":[]})
+        q = self.bank["questions"][0]
+        item = {"objective":q["objective"], "level":q["level"], "expected_accept":True,
+                "candidate":{"prompt":q["prompt"], "reference":"r", "alternative":"a",
+                             "mistake":"m", "rubric":"r"}}
+        with self.assertRaises(ValueError):
+            read_calibration(self.bank, {"policy":POLICY, "items":[item]*40})

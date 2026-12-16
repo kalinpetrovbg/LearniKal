@@ -104,3 +104,59 @@ A failed check logs the category and discards the candidate. A successful
 candidate stays a draft. The worker never executes examples or publishes,
 and no scheduler runs it on deployment. Retain the JSON lines privately to
 compare prompt versions, model IDs, outcomes and elapsed times.
+
+## Independent review and calibrated automatic approval
+
+The trusted offline pipeline in `pilot/pipeline.py` complements the candidate
+worker. Two different reviewer models each solve the question **without**
+seeing its key, then assess their solution against the proposed marking
+criteria. No reviewer sees the other verdict. Only categorical findings,
+model identifiers and evidence are recorded, not blind solutions. No model
+generated code is executed.
+
+Preview without provider calls or writes:
+
+```sh
+python -m pilot.pipeline audit --key ../private/key.json --limit 5
+python -m pilot.pipeline review --limit 5
+```
+
+With a configured provider budget, `LEARNIKAL_REVIEW_MODEL` and a different
+`LEARNIKAL_SECOND_REVIEW_MODEL`, use `--execute`. For the pinned pilot, repeat
+the private audit in batches using `--offset`; each batch covers at most five
+items and four calls per item. Keep output outside Git. The original marking
+key must match the pinned digest. A clean result is only screening, not human
+approval. Resolve flagged items by reviewing and staging a new immutable
+revision. For newly generated content, run the existing `pilot.worker`
+first; this pipeline reviews the resulting drafts. Use `--after-id` to
+advance the review cursor. Review mode writes append-only evidence and does
+not publish by default.
+
+Automatic approval is intentionally restricted to newly generated conceptual English Python
+3.11 items from the pilot objectives, with recorded writer provenance. The two reviewers must differ from the writer. Original pilot items and older drafts without provenance still require manual release. Set the draft model to a third distinct model. Executable examples, uncertain results,
+potential duplicates and any failed criterion remain held. Supplied examples
+need separately verified evidence and manual review; the auto gate cannot
+certify their runtime behavior. To enable the limited automatic path:
+
+1. Prepare private independently human-labeled held-out controls, 40–60
+   distinct questions, at least 20 valid and 20 invalid. The JSON shape is
+   `{"policy":"python-en-blind-concept-v1","items":[...]}`; each item contains
+   `objective`, `level`, `expected_accept` (boolean), and `candidate` with
+   the same five fields as the worker's Candidate. Use valid-format conceptual
+   questions with deliberately incorrect or ambiguous keys among the negative
+   controls, not trivial malformed JSON. Do not reuse the pilot questions.
+2. Run `python -m pilot.pipeline calibrate --fixtures ../private/controls.json --execute`
+   against the dedicated staging DB (`LEARNIKAL_DRAFT_DATABASE_URL`). This
+   can incur up to 240 provider calls; no retries. Require zero false accepts
+   and at least 80% accepted positives. This small-sample gate is an initial
+   safety threshold, not a statistical guarantee.
+3. Only after a passing calibration, set `LEARNIKAL_AUTO_APPROVE=true` and run
+   `python -m pilot.pipeline review --execute --approve --limit 5`.
+   Both reviews and local gates must pass. Approval and evidence are atomic.
+   A failed or interrupted calibration supersedes the older one; a passing
+   calibration expires after seven days. Recalibrate on changes to models or
+   policy. Keep the environment flag disabled on the web service.
+
+Run these commands only as a trusted operator on an isolated content database.
+The production migration installs only the evidence schema; it does not
+execute a paid request, stage a question or enable automatic approval.

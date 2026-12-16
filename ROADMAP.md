@@ -58,7 +58,7 @@ the old bank. New lessons remain unavailable until approved content exists.
 150 English drafts. [Two AI reviews](docs/pilot-review.md) agreed on a clean
 screen for 35, flagged 54 in both runs and diverged on 61. Review the 14
 shared reference concerns first. Independent human review is still pending.
-No draft has been published.
+No draft has been published. The [prompt-only follow-up](docs/pilot-prompt-followup.md) identifies concrete wording concerns for the private marking-key review; it is not an answer-key audit.
 
 Start with Python. Cover five subtopics with two distinct learning objectives
 each and three questions per objective at each of the five difficulty levels. The
@@ -103,10 +103,7 @@ learner account before opening the pilot.
 
 **Python worker available for staging.** The [offline worker](pilot/README.md#offline-candidate-worker)
 can audit the pinned pilot or fill sparse slots with drafts. It has request
-limits, separate writer and reviewer models and duplicate checks. Two paid pilot checks produced a private comparison table. Automatic
-publication remains disabled. Pending work includes human calibration,
-worker cost accounting, a persistent disagreement queue, isolated
-example checks and scheduling. Calibrate acceptance rules on held-out examples
+limits, separate writer and reviewer models and duplicate checks. Two paid pilot checks produced a private comparison table. A separate [independent review pipeline](pilot/README.md#independent-review-and-calibrated-automatic-approval) now records blind two-model reviews and provides a fail-closed, opt-in automatic approval gate for newly generated conceptual English Python items with writer provenance; original pilot drafts still require manual release. It requires a passing recent human-labeled calibration; supplied examples stay held. Production automatic publication remains disabled. Pending work includes real human calibration, resolving the private pilot review queue, worker cost accounting, isolated example checks and scheduling. Calibrate acceptance rules on held-out examples
 before enabling automatic approval. A coding requirement always disqualifies
 an item regardless of score.
 
