@@ -1,0 +1,30 @@
+name: Private corrected controls transfer key (one-off)
+on:
+  pull_request:
+    types: [opened]
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  transfer:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'qa/v3-corrected-controls-transfer' && github.actor == 'kalinpetrovbg'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Create temporary encryption public key
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: ${{ secrets.EC2_SSH_PORT || 22 }}
+          script: |
+            set -euo pipefail
+            umask 077
+            d="$HOME/.learnikal-cal-v3-corrected"
+            mkdir "$d"
+            openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$d/key.pem" 2>/dev/null
+            printf 'CALIBRATION_PUBLIC_KEY_BEGIN\n'
+            openssl pkey -in "$d/key.pem" -pubout
+            printf 'CALIBRATION_PUBLIC_KEY_END\n'
+            openssl pkey -in "$d/key.pem" -pubout -outform DER | sha256sum
