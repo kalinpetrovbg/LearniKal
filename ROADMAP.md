@@ -143,3 +143,7 @@ improvement on unseen questions, latency and cost. Review by objective,
 language and difficulty. Set thresholds before expanding each subject.
 Pause a failing prompt version and retire defective items without changing
 historical scores. Extend coverage across the catalog in reviewed batches.
+
+### Calibration troubleshooting
+
+The six-case live preflight on 16 December (run 49764453938) accepted the first positive and stopped on a ValidationError at the first negative. Its exact failing field was not logged. The v2 policy adds sanitized validation diagnostics and accepts common typographic English punctuation in blind solutions. It does not relax verdict validation or count provider failures as successful rejections. Fresh independent labels and a complete passing calibration are still required.

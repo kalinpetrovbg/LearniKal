@@ -140,7 +140,7 @@ certify their runtime behavior. To enable the limited automatic path:
 
 1. Prepare private independently human-labeled held-out controls, 40–60
    distinct questions, at least 20 valid and 20 invalid. The JSON shape is
-   `{"policy":"python-en-blind-concept-v1","items":[...]}`; each item contains
+   `{"policy":"python-en-blind-concept-v2","items":[...]}`; each item contains
    `objective`, `level`, `expected_accept` (boolean), and `candidate` with
    the same five fields as the worker's Candidate. Use valid-format conceptual
    questions with deliberately incorrect or ambiguous keys among the negative
@@ -160,3 +160,9 @@ certify their runtime behavior. To enable the limited automatic path:
 Run these commands only as a trusted operator on an isolated content database.
 The production migration installs only the evidence schema; it does not
 execute a paid request, stage a question or enable automatic approval.
+
+The v2 policy normalizes typographic punctuation in independent solutions only,
+requests bounded plain ASCII prose and reports sanitized schema/field error codes.
+A malformed or incomplete response still aborts calibration: no failed request
+is counted as a correctly rejected negative. Previous v1 calibration records
+cannot authorize v2 approval. No private marking key or raw output is logged.
